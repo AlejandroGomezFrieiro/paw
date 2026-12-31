@@ -6,6 +6,7 @@ local note_data = require("paw.note_data")
 local strip = require("paw.views.pianoroll_strip")
 local controls = require("paw.editor.controls")
 local roll_draw = require("paw.roll_draw")
+local written = require("paw.written")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
@@ -644,6 +645,9 @@ local function step_field(dir: integer): contracts.KeyFn
       return paw.notify(f.readonly, "warn")
     elseif not f.step then
       return paw.notify("the " .. f.key .. " has no steps: `c` types it", "warn")
+    end
+    if written.settle(portion.id) then
+      note = M.note_here()
     end
     local change = f.step(note, dir * (ctx.count or 1), portion.clip, view:grid_step())
     local after: types.Note = {

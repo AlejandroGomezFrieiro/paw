@@ -82,9 +82,13 @@ See [Signs](doc/reference.md#signs).
 
 ### How to make the notes play as written again
 
-After you edit velocities or lengths in the piano roll, press `g@` in
-notation. Dynamics and hairpins set the velocities again. Staccato and
-tenuto set the lengths again.
+- To start each note where it is written, and to make it as long as it is
+  written, press `=` and a motion, for example `=ib` for the bar. A note with
+  `»` or `«` beside it plays late or early, and `K` says by how much.
+- To bring each phrase back to the level of its dynamic after you edit
+  velocities in the piano roll, press `g@`. The notes keep their differences.
+  Staccato and tenuto set the lengths again.
+- To make the notes as loud as each other, select them and type `\deven`.
 
 ### How to correct what the transcription wrote
 
@@ -182,7 +186,8 @@ clip, written as a musician writes them, and the decisions that you make in
 notation (a spelling, a voice, a staccato, a dynamic) stay beside them. A
 note that you enter is a MIDI note at the written place, with the written
 length, and a note that you raise, move, lengthen or delete is that MIDI
-note, changed. [About MIDI as the
+note, changed. A note also keeps the time that was written beside the time
+that plays, so a nudge, a groove or a humanize doesn't change the page. [About MIDI as the
 truth](../../docs/explanation/about-midi-as-the-truth.md) gives the reasons.
 
 ### Works without the extension
@@ -206,9 +211,9 @@ notation data on the notes (the "notation events" of REAPER, which are
 spelling, voice, articulation and text), and other data stays with the item
 (dynamics, clefs, key signatures).
 
-Note entry in notation writes MIDI. When you write a dynamic, it sets the
-velocities of the notes after it, as the dynamic of REAPER does when you set
-it to, and the piano roll edits the same notes.
+Note entry in notation writes MIDI. When you write a dynamic, it moves the
+velocities of the notes after it to its level and keeps their differences,
+and the piano roll edits the same notes.
 
 One thing is different. The transcription here reads played music itself
 (strums, swing, drift, voices, hands, grace notes, tuplets), and it does not

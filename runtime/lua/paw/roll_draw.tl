@@ -32,6 +32,7 @@ local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local note_data = require("paw.note_data")
 local note_objects = require("paw.note_objects")
+local written = require("paw.written")
 local clip_moves = require("paw.clip_moves")
 local singers = require("paw.editor.controls")
 local type types = require("paw.types")
@@ -2187,10 +2188,13 @@ local function write(): boolean, boolean
   end
   -- Where each note of a clip is now, by its id.
   local places: {integer: {integer: integer}} = {}
+  local notes_of: {integer: {types.Note}} = {}
   local function place_of(clip: integer, id: integer): integer
     if not places[clip] then
       places[clip] = {}
+      written.settle(clip)
       local notes = api.clip_notes(clip)
+      notes_of[clip] = notes
       for i, n in ipairs(notes) do
         places[clip][n.id] = i
       end
@@ -2221,6 +2225,9 @@ local function write(): boolean, boolean
         if n.fields then
           change.attr, change.meta = n.fields.attr, n.fields.meta
         end
+        local old = notes_of[portion.id][i]
+        old.meta = change.meta or old.meta
+        change.meta = written.redrawn(old, start, n.length)
         e.set[#e.set + 1] = change
         changed_n = changed_n + 1
         if n.bent or n.source then

@@ -61,6 +61,8 @@ M.unicode = {
   repeat_bar = "║",
   brace = { "⎧", "⎪", "⎨", "⎩" },
   hairpin = "─",
+  late = "»",
+  early = "«",
 }
 
 M.ascii = {
@@ -103,6 +105,8 @@ M.ascii = {
   repeat_bar = "#",
   brace = { "/", "|", "<", "\\" },
   hairpin = "-",
+  late = "}",
+  early = "{",
 }
 
 --- The characters in use.

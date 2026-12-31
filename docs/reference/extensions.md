@@ -269,6 +269,8 @@ Before an extension runs, paw loads what it requires (first from beside it, then
 
 The fields `cmd`, `keys`, `event`, `kind`, `view` and `lazy` give the triggers that the extension waits for, as [Load on first use](#load-on-first-use) describes.
 
+`meta` lists the keys of `meta` that the extension keeps, as `{ "notation", title = "...", version = 1, written = { ... }, times = { ... } }`. paw knows them from the start, also while the extension waits for its first use. `written` names the fields that hold the written time of a note, and `times` the lists that hold beats of a clip (see [Project objects in Lua](lua-objects.md)).
+
 `needs` lists the features of the build that the extension uses. `paw.api.build()` gives what the running build has, as `{ vm, features }`. `vm` is the Lua that runs the code, `luajit` on Linux and `lua52` in the web build.
 
 | Feature | The extension uses |

@@ -674,7 +674,7 @@ local function render(ctx: Context, unlink: boolean)
   if c.link then
     api.clip_unlink(clip.id)
   end
-  local done = api.clip_render(clip.id, to)
+  local done = paw.modifiers.render(clip.id, to)
   paw.notify(
     string.format(
       "%s: rendered %d modifiers into its notes: %d notes%s",
@@ -835,15 +835,26 @@ command(
         end
       end
     elseif c.kind == "midi" then
+      paw.written.settle(c.id)
       local keep, move: {types.Note}, {types.Note} = {}, {}
       for _, note in ipairs((clip:notes())) do
-        if note.start < at then
+        if (paw.written.stands(note)) < at - 1e-9 and note.start < at then
           if not comped then
-            note.length = math.min(note.length, at - note.start)
+            local length = math.min(note.length, at - note.start)
+            local over = paw.written.finish(note) - at
+            if length < note.length or over > 1e-9 then
+              note.meta = paw.written.ends(note, math.min(0, -over), length)
+              note.length = length
+            end
           end
           keep[#keep + 1] = note
         else
-          note.start = note.start - at
+          local start = math.max(0, note.start - at)
+          local length = note.length + math.min(0, note.start - at)
+          note.meta, note.start = paw.written.goes(note, -at, start), start
+          if length < note.length then
+            note.meta, note.length = paw.written.plays(note, start, length), length
+          end
           move[#move + 1] = note
         end
       end
@@ -984,6 +995,7 @@ command(
     for _, n in ipairs(notes) do
       local velocity = math.max(1, math.min(127, n.velocity + by))
       if velocity ~= n.velocity then
+        n.meta = paw.written.varies(n, velocity as integer)
         n.velocity, changed = velocity, changed + 1
       end
     end

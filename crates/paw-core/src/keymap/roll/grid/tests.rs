@@ -34,3 +34,18 @@ fn a_grid_of_more_than_sixteen_bars_or_of_no_step_is_not_valid() {
     assert!(!bars(17).is_valid() && !bars(i64::MAX).is_valid() && !bars(-1).is_valid(), "a group out of 0 to 16");
     assert!(!notes(0, 1, 0, &[]).is_valid(), "a step of no ticks");
 }
+
+#[test]
+fn a_line_of_a_grid_that_swings_is_the_same_line_of_the_straight_grid() {
+    let meter = [Meter { tick: 0, num: 7, den: 8 }, Meter { tick: 7 * BEAT, num: 4, den: 4 }];
+    for (step, den, swing) in [(BEAT / 4, 1, BEAT / 20), (BEAT / 2, 1, BEAT / 6), (BEAT, 7, BEAT / 50)] {
+        let (swung, even) = (notes(step, den, swing, &meter), notes(step, den, 0, &meter));
+        let (lines, page): (Vec<i64>, Vec<i64>) = (swung.lines(0, 16 * BEAT).collect(), even.lines(0, 16 * BEAT).collect());
+        assert_eq!(lines.len(), page.len(), "{step}/{den}");
+        for (&line, &at) in lines.iter().zip(&page) {
+            assert_eq!((swung.swung(at), swung.straight(line)), (line, at), "{step}/{den}");
+            assert_eq!(swung.straight(line + 7), line + 7, "beside a line of {step}/{den}");
+        }
+        assert!(lines != page, "{step}/{den} swings");
+    }
+}

@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use super::Document;
 use super::notes::NoteColumns;
 use crate::model::modifiers::{Placed, QuantizeOptions, quantize};
-use crate::model::{Clip, ClipContent, Id, Project};
+use crate::model::{Clip, ClipContent, Id, Note, Project};
 
 /// How near the start of a range a note may start and still be in it, in
 /// beats. The Ex line in Lua reads it as `consts.RANGE_EPS`.
@@ -47,14 +47,17 @@ pub struct NoteSpan {
     pub count: usize,
     pub first: Option<f64>,
     pub last: Option<f64>,
+    /// The clips where something moved one of these notes and said nothing,
+    /// so that its written time is not known (`paw.written.settle`).
+    pub unsettled: Vec<Id>,
 }
 
-/// A note that a selection holds: its clip, its place in the clip, its
-/// start in the clip and the start of the clip.
-struct Selected {
+/// A note that a selection holds: its clip, its place in the clip, and the
+/// start of the clip.
+struct Selected<'p> {
     clip: Id,
     place: usize,
-    start: f64,
+    note: &'p Note,
     clip_start: f64,
 }
 
@@ -98,7 +101,7 @@ impl NoteSelection {
         Ok(clips)
     }
 
-    fn notes(&self, project: &Project) -> Result<Vec<Selected>> {
+    fn notes<'p>(&self, project: &'p Project) -> Result<Vec<Selected<'p>>> {
         let mut out = Vec::new();
         for clip in self.clips(project)? {
             let ClipContent::Midi { notes, .. } = &clip.content else {
@@ -109,7 +112,7 @@ impl NoteSelection {
             }
             for (place, note) in notes.iter().enumerate() {
                 if self.holds(clip.start + note.start, note.pitch) {
-                    out.push(Selected { clip: clip.id, place, start: note.start, clip_start: clip.start });
+                    out.push(Selected { clip: clip.id, place, note, clip_start: clip.start });
                 }
             }
         }
@@ -122,22 +125,25 @@ impl Document {
     /// beat of the song that one of them starts on (`paw.api.note_span`).
     pub fn note_span(&self, selection: &NoteSelection) -> Result<NoteSpan> {
         let notes = selection.notes(&self.project)?;
-        let beats = notes.iter().map(|n| n.clip_start + n.start);
+        let beats = notes.iter().map(|n| n.clip_start + n.note.start);
+        let mut unsettled: Vec<Id> = notes.iter().filter(|n| self.kinds.unsettled([n.note])).map(|n| n.clip).collect();
+        unsettled.dedup();
         Ok(NoteSpan {
             count: notes.len(),
             first: beats.clone().reduce(f64::min),
             last: beats.reduce(f64::max),
+            unsettled,
         })
     }
 
     /// Snap the starts of the notes of a selection to the lines of the
     /// song's grid, as one edit (`paw.api.notes_snap`). A note keeps its
-    /// length. Gives the count of the notes that moved: a note on a line
-    /// already is not changed.
+    /// length, and its written time when it has one. Gives the count of the
+    /// notes that moved: a note on a line already is not changed.
     pub fn notes_snap(&mut self, selection: &NoteSelection, snap: Snap) -> Result<usize> {
         let notes = selection.notes(&self.project)?;
         let placed = Placed {
-            start: notes.iter().map(|n| n.start).collect(),
+            start: notes.iter().map(|n| n.note.start).collect(),
             length: vec![1.0; notes.len()],
             offset: notes.iter().map(|n| n.clip_start).collect(),
         };
@@ -146,7 +152,7 @@ impl Document {
         let snapped = quantize(&placed, options)?;
         let mut columns = NoteColumns { start: Some(Vec::new()), ..NoteColumns::default() };
         for (note, start) in notes.iter().zip(snapped.start) {
-            if start.to_bits() != note.start.to_bits() {
+            if start.to_bits() != note.note.start.to_bits() {
                 columns.clip.push(note.clip);
                 columns.place.push(note.place);
                 columns.start.get_or_insert_default().push(start);
@@ -154,7 +160,7 @@ impl Document {
         }
         let moved = columns.clip.len();
         if moved > 0 {
-            self.notes_set(&columns)?;
+            self.notes_play(&columns)?;
         }
         Ok(moved)
     }
@@ -218,7 +224,7 @@ mod tests {
             (json!({ "parts": [1], "from": 0.0, "to": 4.0 }), (0, None, None)),
         ];
         for (given, (count, first, last)) in cases {
-            assert_eq!(span(given.clone()), NoteSpan { count, first, last }, "{given}");
+            assert_eq!(span(given.clone()), NoteSpan { count, first, last, unsettled: Vec::new() }, "{given}");
         }
     }
 

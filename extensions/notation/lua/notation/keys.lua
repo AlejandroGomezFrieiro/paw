@@ -187,14 +187,14 @@ command("notation.dyn", function(ctx)
   local level = sign and signs.levels[sign.name]
   if level and view:clip() then
     marks.put(view:clip(), { at = (mark_span(ctx)), kind = "dyn", value = sign.name })
-    return paw.notify(value .. ": notes from here as loud as " .. level)
+    return paw.notify(value .. ": notes from here around " .. level .. ", their differences kept")
   end
   require("notation.write").dynamic(ctx)
 end, {
   range = true,
   raw = true,
   complete = signs.candidates(signs.DYNAMIC),
-  desc = "A dynamic at the cursor (or the start of the range), which sets how loud the notes from there play: `notation.dyn mf`; `sfz`, `fp`, `p subito`; a hairpin to the next dynamic `<`, `>`, or `mp<f` over the range",
+  desc = "A dynamic at the cursor (or the start of the range), which sets how loud the phrase from there plays and keeps the differences of its notes: `notation.dyn mf`; `sfz`, `fp`, `p subito`; a hairpin to the next dynamic `<`, `>`, or `mp<f` over the range; `even` makes the notes as loud as each other",
 })
 
 for _, kind in ipairs({ "cresc", "dim" }) do
@@ -281,12 +281,12 @@ command("notation.apply-marks", function(ctx)
   if not view:clip() then return paw.notify("no clip open as notation", "warn") end
   local n = view:apply_marks(bounds(ranged(ctx)))
   paw.notify(
-    n == 0 and "the notes already play as the marks say"
+    n == 0 and "each phrase is at the level of its dynamic already (`:notation.dyn even` makes the notes equal)"
       or (n == 1 and "1 note" or n .. " notes") .. " made to play as the marks say"
   )
 end, {
   range = true,
-  desc = "Make the clip's notes (or the range's) play as the marks say: dynamics and hairpins set the velocity, staccato and tenuto the length. For MIDI that was changed since in the piano roll",
+  desc = "Make the clip's notes (or the range's) play as the marks say: each phrase goes to the level of its dynamic and keeps its differences, staccato and tenuto set the length. For MIDI that was changed since in the piano roll. `:notation.dyn even` makes the notes equal",
 })
 
 command("notation.retranscribe", function(ctx)

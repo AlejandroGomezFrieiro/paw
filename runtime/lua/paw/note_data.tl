@@ -1,6 +1,7 @@
 local api = require("paw.api")
 local util = require("paw.util")
 local music = require("paw.music")
+local written = require("paw.written")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 
@@ -237,7 +238,8 @@ M.fields = {
       return {start = beat - clip.start}
     end,
     step = function(note: types.Note, by: integer, _: objects.Clip, grid: number): objects.NoteChangeInput
-      return {start = note.start + by * grid}
+      local start = note.start + by * grid
+      return {start = start, meta = written.goes(note, by * grid, start)}
     end,
   },
   {
@@ -252,7 +254,8 @@ M.fields = {
       return {length = beats}
     end,
     step = function(note: types.Note, by: integer, _: objects.Clip, grid: number): objects.NoteChangeInput
-      return {length = math.max(grid, note.length + by * grid)}
+      local length = math.max(grid, note.length + by * grid)
+      return {length = length, meta = written.ends(note, length - note.length, length)}
     end,
   },
   {
@@ -267,7 +270,8 @@ M.fields = {
       return {velocity = math.floor(v)}
     end,
     step = function(note: types.Note, by: integer): objects.NoteChangeInput
-      return {velocity = math.floor(util.clamp(note.velocity + by, 1, 127))}
+      local velocity = math.floor(util.clamp(note.velocity + by, 1, 127))
+      return {velocity = velocity, meta = written.varies(note, velocity)}
     end,
   },
   {

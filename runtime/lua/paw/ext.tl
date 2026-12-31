@@ -475,6 +475,26 @@ local function fail(entry: ExtEntry, err: string)
   end
 end
 
+--- Declare the keys of `meta` that a manifest names, for the extension
+--- `owner`: when it loads, and while it waits for its first use
+--- (paw/lazy.tl).
+function M.declare_meta(manifest: Manifest, owner: string)
+  for _, entry in ipairs(manifest.meta or {}) do
+    local key = entry[1]
+    paw.meta.keys:put(
+      key,
+      {
+        name = key,
+        title = entry.title or key,
+        version = entry.version or 1,
+        written = entry.written,
+        times = entry.times,
+      },
+      owner
+    )
+  end
+end
+
 local function load_one(path: string, why: string): ExtEntry
   local name = name_of(path)
   local known = M.loaded[name]
@@ -509,6 +529,7 @@ local function load_one(path: string, why: string): ExtEntry
   end
   local outer = M.current
   M.current = entry
+  M.declare_meta(entry.manifest, name)
   local init = path
   if not one_file(path) then
     add_folders(entry, path)

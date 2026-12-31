@@ -103,21 +103,27 @@ function M.extent(ev: Event): integer, integer
   return middle - 2, middle + 2
 end
 
+--- Where the signs of a chord start: whether those beside its heads are under them,
+--- the first position beside the heads, and the first over or under the staff.
+local function sides(ev: Event, step: integer): boolean, integer, integer
+  local low, high = M.extent(ev)
+  local stem = ev.stem or 0
+  local out_there = ev.under and math.min(low - 2 * step, stem < 0 and low - 6 * step or -2)
+    or math.max(high + 2 * step, stem > 0 and high + 6 * step or 10)
+  if ev.under ~= nil then
+    return ev.under, out_there, out_there
+  end
+  local below = (ev.stem or 1) > 0
+  return below, below and low - 2 or high + 2, out_there
+end
+
 --- The signs of a chord that stand over it or under it, with their positions: those
 --- of the free side of its heads from the heads out, then those over the staff, or
 --- under it for a lower voice. With two voices all signs of a chord are past its
 --- stem, on the side of its voice.
 function M.places(ev: Event, step: integer): {Place}
   local out: {Place} = {}
-  local low, high = M.extent(ev)
-  local stem = ev.stem or 0
-  local out_there = ev.under and math.min(low - 2 * step, stem < 0 and low - 6 * step or -2)
-    or math.max(high + 2 * step, stem > 0 and high + 6 * step or 10)
-  local below = (ev.stem or 1) > 0
-  local near = below and low - 2 or high + 2
-  if ev.under ~= nil then
-    below, near = ev.under, out_there
-  end
+  local below, near, out_there = sides(ev, step)
   for _, shown in ipairs(signs.shown(ev as signs.Event)) do
     local at = shown.sign.page.at
     if at == "near" then
@@ -136,6 +142,18 @@ function M.places(ev: Event, step: integer): {Place}
     end
   end
   return out
+end
+
+--- The first position past the signs beside the heads of a chord, and whether it is
+--- under the chord.
+function M.beside(ev: Event, step: integer): integer, boolean
+  local below, pos = sides(ev, step)
+  for _, place in ipairs(M.places(ev, step)) do
+    if place.shown.sign.page.at ~= "gap" and math.abs(place.pos - pos) < step then
+      pos = place.pos + (below and -step or step)
+    end
+  end
+  return pos, below
 end
 
 --- The head that a sign gives to a chord in place of the usual one, or nil:

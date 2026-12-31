@@ -116,6 +116,43 @@ test("an event or a view of an extension that waits loads it, and its handler ge
   eq(T.screen():find("the real view", 1, true) ~= nil, true, "the real view draws")
 end)
 
+test(
+  "a key of `meta` in a manifest is known while the extension waits, and a note that moved in silence loads it",
+  function()
+    T.start()
+    local root = extension(
+      "lazymeta",
+      [[return {
+      event = "notes.unsettled",
+      meta = { { "lazymeta", title = "Its place", written = {
+        at = "at", by = "by", from = "from", length = "len", sounding = "sounding", held = "held",
+      } } },
+    }]],
+      [[
+    paw.on("notes.unsettled", function(p) _G.lazy_settled = p.clip end)
+  ]]
+    )
+    T.after(function() _G.lazy_settled = nil end)
+    paw.ext.use(root)
+    local clip = paw.add_part({ name = "Lead" }):add_clip({
+      start = 0,
+      length = 4,
+      notes = { { pitch = 60, start = 1, length = 1, meta = { lazymeta = { at = 1 } } } },
+    })
+    paw.flush()
+    local note = clip:notes()[1]
+    eq(paw.written.goes(note, 0.25, 1.25).lazymeta, { at = 1, by = 0.25, from = 1.25 }, "a step of the grid is told")
+    eq(paw.written.settle(clip.id), false, "a note at its place needs nothing")
+    eq(paw.ext.loaded.lazymeta, nil, "and it still waits")
+    clip:set_note(1, { start = 1.1 })
+    eq(paw.written.settle(clip.id), true, "a note that moved and said nothing")
+    eq(paw.ext.loaded.lazymeta.loaded_by, "event notes.unsettled", "loads the extension that wrote it")
+    eq(_G.lazy_settled, clip.id, "and its handler gets the clip")
+    paw.ext.unload("lazymeta", { force = true })
+    eq(paw.meta.keys:get("lazymeta"), nil, "the key goes with the extension")
+  end
+)
+
 test("a window of one row that shows the view of an extension that waits loads it, and takes no key", function()
   T.start()
   local root = extension(

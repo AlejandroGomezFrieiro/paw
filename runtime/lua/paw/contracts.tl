@@ -700,7 +700,8 @@ local record contracts
   --- `set` its row and column. `step` is a step of the columns, `label`
   --- the grid as the status line shows it (`1/8t`), `down` -1
   --- for rows that count upwards. `extent(row, col)` is the end of what
-  --- is at a place. `cell(col)` is the end of the cell of the cursor at
+  --- is at a place. `stands(col)` is where what starts at `col` is written,
+  --- when it plays a little beside it. `cell(col)` is the end of the cell of the cursor at
   --- `col`: the next line of the grid, which a selection that did not grow
   --- ends at. `offset()` is how many ticks the cursor is after the line
   --- before it, 0 on a line: the status line shows it. `mark` and `jump`
@@ -719,6 +720,7 @@ local record contracts
     label: function(): string
     down: integer
     extent: function(row: number, col: number): number
+    stands: function(col: number): number
     mark: function(): GridMark
     jump: function(pos: GridMark)
     search: function(text: string): {GridHit}
@@ -2407,6 +2409,9 @@ local record contracts
   --- data, so that its owner can move data of an older version.
   record MetaKey is Kind
     version: integer
+    --- The names of its fields that hold the written time of a note, for a
+    --- key of `note.meta` (`paw.written`).
+    written: types.WrittenFields
     --- Where its data in the `meta` of a clip holds beats of the clip: the
     --- times of each list of items, by the path of the list (`marks`,
     --- `layout.breaks`).
@@ -3318,6 +3323,16 @@ local record contracts
     project: boolean
   end
 
+  --- A key of `meta` that an extension keeps, known before the extension
+  --- loads: its name first, and the rest as `paw.meta.define` takes it
+  --- (`{ "notation", title = "...", written = { at = "at", ... } }`).
+  record MetaEntry is {string}
+    title: string
+    version: integer
+    written: types.WrittenFields
+    times: {string: types.ListTimes}
+  end
+
   --- When an extension loads (`paw.ext.use`, and the fields of a
   --- manifest): on its first command, key, event, kind, view or file of a
   --- format. A kind as a name alone is a kind of part or of clip. An extension with a
@@ -3337,7 +3352,8 @@ local record contracts
   --- the versions of the API and of other extensions it needs, the
   --- extensions it can use when they are there, the names others may
   --- require it by, what it needs of the build
-  --- (`paw.api.build().features`), and when it loads (`Triggers`).
+  --- (`paw.api.build().features`), the keys of `meta` that it keeps, and
+  --- when it loads (`Triggers`).
   record Manifest is Triggers
     name: string
     version: string
@@ -3346,6 +3362,7 @@ local record contracts
     optional: {string: string}
     provides: {string}
     needs: {string}
+    meta: {MetaEntry}
   end
 
   --- An extension that paw loaded, or tried to (`paw.ext.loaded`): its

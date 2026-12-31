@@ -467,12 +467,19 @@ function M.transcribe(notes, ctx)
 
   -- Chords: near-simultaneous onsets, and strums.
   local win, gap_s, span_s = ms(set.chord), ms(set.strum), ms(set.strum_span)
-  local groups = {}
+  local groups, placed = {}, {}
   local g
   for _, x in ipairs(items) do
     if not x.grace_of then
       local joins = false
-      if g and not g.pitches[x.pitch] and not (x.place and g.place and abs(x.place - g.place) > EPS) then
+      local here = x.place and floor(x.place * 5040 + 0.5)
+      for _, other in ipairs(placed[here] or {}) do
+        if not other.pitches[x.pitch] then
+          g, joins = other, true
+          break
+        end
+      end
+      if not joins and g and not g.pitches[x.pitch] and not (x.place and g.place and abs(x.place - g.place) > EPS) then
         if x.s - g.first <= win + EPS then
           joins = true
         elseif (set.strum or 0) > 0 and x.s - g.last <= gap_s and x.s - g.first <= span_s then
@@ -504,6 +511,10 @@ function M.transcribe(notes, ctx)
           tuplet = x.tuplet,
         }
         groups[#groups + 1] = g
+      end
+      if here and not g.listed then
+        placed[here], g.listed = placed[here] or {}, true
+        table.insert(placed[here], g)
       end
       x.group = g
     end
@@ -967,7 +978,7 @@ function M.transcribe(notes, ctx)
       local beat, beat_i = beat_at(c.q)
       local beat_len = beat.len
       -- The last note of a voice: to the next beat when it ends near it.
-      if not nxt then
+      if not nxt and not all_exact then
         local after = beats[beat_i + 1]
         local bound = after and after.s or (beat.s + beat_len)
         if rel <= bound + 0.1 * beat_len then q_next = bound end
@@ -1069,7 +1080,12 @@ function M.transcribe(notes, ctx)
     end
     events[#events + 1] = ev
   end
-  return { events = events, swing = ratio, tuplets = written_at.tuplets, settled = written_at.settled }
+  return {
+    events = events,
+    swing = ratio,
+    tuplets = written_at.tuplets,
+    places = written_at,
+  }
 end
 
 --- The raw view: every note rounded to `grid`, notes starting together a

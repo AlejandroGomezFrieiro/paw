@@ -139,6 +139,8 @@ paw.modifiers = require("paw.modifiers")
 paw.tempo = require("paw.tempo")
 -- The grid of time: positions in ticks, and the lines of the grid (paw/timegrid.tl).
 paw.timegrid = require("paw.timegrid")
+-- The written time of a note beside the time that it plays at (paw/written.tl).
+paw.written = require("paw.written")
 paw.midifile = require("paw.midifile")
 paw.audio = require("paw.audio")
 

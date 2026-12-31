@@ -623,7 +623,7 @@ local function render_to(owner: Owner, last?: integer)
       "warn"
     )
   end
-  local done = api.clip_render(owner.id, last)
+  local done = paw.modifiers.render(owner.id, last)
   paw.notify(
     string.format(
       "%s: rendered %d modifiers into its notes: %d notes%s",

@@ -91,6 +91,7 @@ local record types is base.Types, schema.Types
     tier: string
     ports: {KindPort}
     converts: boolean
+    written: types.WrittenFields
     times: {string: types.ListTimes}
   end
 

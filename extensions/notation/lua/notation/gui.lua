@@ -514,6 +514,44 @@ local function draw_diagnostics(g, eng, layout, clip, area, F)
   end
 end
 
+--- A faint arrow over each head that plays far from its place or far from its
+--- length, to where it starts or ends. It is on the screen only: no print and no file has it.
+local function draw_far(g, eng, clip)
+  local st = eng.style
+  local seen = {}
+  for _, h in ipairs(gui.heads) do
+    local far = view.far_of(h.clip or clip.id)[h.index]
+    local late = far and (far.late or far.longer)
+    local key = late and tostring(h.clip) .. ":" .. h.index
+    if key and not seen[key] then
+      seen[key] = true
+      local way = late > 0 and 1 or -1
+      local y, tip = h.y - 1.2 * st.sp, h.x + 1.6 * way * st.sp
+      local back = tip - 0.5 * way * st.sp
+      local up, down = y - 0.4 * st.sp, y + 0.4 * st.sp
+      g.ops[#g.ops + 1] = {
+        "p",
+        string.format(
+          "M %.1f %.1f L %.1f %.1f M %.1f %.1f L %.1f %.1f L %.1f %.1f",
+          h.x,
+          y,
+          tip,
+          y,
+          back,
+          up,
+          tip,
+          y,
+          back,
+          down
+        ),
+        st.faint,
+        max(1, st.stem),
+        "",
+      }
+    end
+  end
+end
+
 --- The cursor: a hairline across the staff at its beat, and the note that
 --- would be entered there (half transparent), or its note tinted.
 local function draw_caret(g, eng, layout, area, under_index, inserting, F)
@@ -943,6 +981,8 @@ function view:paint(g, ctx)
   if selection and selection.view == "notation" then draw_selection(g, eng, layout, F, selection, area) end
   g:layer("ghost")
   draw_ghosts(g, eng, layout, clip, area, F)
+  g:layer("far")
+  draw_far(g, eng, clip)
   g:layer("diagnostic")
   draw_diagnostics(g, eng, layout, clip, area, F)
   g:layer("caret")

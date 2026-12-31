@@ -41,7 +41,7 @@ fn song() -> Song {
 impl Song {
     /// The clips `a` and `b` as the roll edits them, `b` shifted by `shift`.
     fn both(&self, shift: i32) -> Vec<RollClip> {
-        vec![RollClip { clip: self.a, ..RollClip::default() }, RollClip { clip: self.b, offset: 4.0, shift, refusal: None }]
+        vec![RollClip { clip: self.a, ..RollClip::default() }, RollClip { clip: self.b, offset: 4.0, shift, ..RollClip::default() }]
     }
 
     fn only_a(&self) -> Vec<RollClip> {
@@ -281,7 +281,7 @@ fn a_paste_right_after_a_paste_goes_on_from_its_end() {
     let moved = spot(song.only_a(), 60, 3.5);
     let third = pasted(&mut song, value.clone(), false, 1, &moved, stale);
     assert_eq!(third.beat, Some(3.5), "after another edit, the paste is at the cursor, not where the last paste ended");
-    let off_tick = Some(LastPaste { on: PastedOn::Clip(song.a), beat: 0.5 + 1e-7, finish: 4.5, edits: song.session.doc.changes() });
+    let off_tick = Some(LastPaste { on: PastedOn::Clip(song.a), beat: 0.5 + 1e-7, finish: 4.5, page: None, edits: song.session.doc.changes() });
     let on_tick = spot(song.only_a(), 72, 0.5);
     let fourth = pasted(&mut song, value, false, 1, &on_tick, off_tick);
     assert_eq!(fourth.beat, Some(4.5), "a last paste that started off the tick of the cursor still goes on");
@@ -398,4 +398,31 @@ fn a_change_of_the_velocity_of_a_note_stays_from_1_to_127() {
         let velocity = song.session.doc.clip_notes(song.a).expect("notes")[0].velocity.0;
         assert_eq!(velocity, want, "the velocity after {by}");
     }
+}
+
+#[test]
+fn a_step_moves_the_notes_of_each_clip_and_stops_at_the_limits() {
+    let all = region(NoteShape::Char, (0.0, 0.0), (0.0, 8.0));
+    let rows: [(&str, NoteStep, &str, &str); 3] = [
+        ("later", NoteStep { by: 0.5, ..NoteStep::default() }, "60@0.5+1 v100, 64@1.5+1 v100, 67@3+1 v100", "62@0.5+1 v100"),
+        ("no note goes before its clip", NoteStep { by: -1.0, ..NoteStep::default() }, "60@0+1 v100, 64@0+1 v100, 67@1.5+1 v100", "62@0+1 v100"),
+        ("as loud as a note can be", NoteStep { louder: 40, ..NoteStep::default() }, "60@0+1 v127, 64@1+1 v127, 67@2.5+1 v127", "62@0+1 v127"),
+    ];
+    for (what, step, a, b) in rows {
+        let mut song = song();
+        let clips = song.both(0);
+        let Edited::Done(count) = song.session.roll_step(&clips, all, step, None).expect("a step") else { panic!("{what}: refused") };
+        let notes = |clip: Id| {
+            let notes = song.session.doc.clip_notes(clip).expect("notes");
+            notes.iter().map(|n| format!("{}@{}+{} v{}", n.pitch, n.start, n.length, n.velocity.0)).collect::<Vec<_>>().join(", ")
+        };
+        assert_eq!((count, notes(song.a).as_str(), notes(song.b).as_str()), (4, a, b), "{what}");
+    }
+    let mut song = song();
+    let mut clips = song.both(0);
+    clips[1].refusal = Some("s1 is a derived take".into());
+    let before = song.notes(song.a);
+    assert!(matches!(song.session.roll_step(&clips, all, NoteStep { by: 1.0, ..NoteStep::default() }, None), Ok(Edited::Refused(_))));
+    assert_eq!(song.notes(song.a), before, "no clip changes when one refuses");
+    assert_eq!(song.session.roll_first(&clips, region(NoteShape::Char, (0.0, 0.0), (0.5, 8.0)), None).expect("the first"), Some((1.0, 1.0)));
 }

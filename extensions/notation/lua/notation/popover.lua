@@ -225,6 +225,8 @@ local HAIRPIN_ITEMS = {
   { ">n", "diminuendo to nothing" },
   { "p subito", "suddenly soft" },
   { "f subito", "suddenly loud" },
+  { "even", "the notes as loud as each other, at the dynamic" },
+  { "off", "take the dynamic here away" },
 }
 
 --- The dynamics of the table, and the forms that join them with a hairpin.
@@ -507,7 +509,7 @@ P.define({
   command = "notation.apply-marks",
   prompt = "apply marks ",
   label = "Apply the marks to the notes",
-  hint = "<CR>: the notes play as the dynamics and articulations say",
+  hint = "<CR>: each phrase at its dynamic, with its accents; staccato and tenuto as long as they say",
   empty = true,
   at_once = true,
 })

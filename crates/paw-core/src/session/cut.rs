@@ -4,8 +4,9 @@
 //!
 //! A piece of a clip plays as the clip did: stretched, shifted and looped
 //! from where it begins, with its takes and its comp. A MIDI piece keeps
-//! the notes that start in it, and each note of a clip with takes or a
-//! comp stays whole past the cut. A move of a controller goes with the
+//! the notes that start in it, and a note that is written at the cut and
+//! plays a little before it starts at the cut. Each note of a clip with
+//! takes or a comp stays whole past the cut. A move of a controller goes with the
 //! note that owns it. An audio piece keeps a fade only on an edge of the
 //! clip.
 
@@ -19,6 +20,7 @@ use super::clip_time::{ClipTime, EPS, Moved};
 use super::snapshot::{ClipFields, ClipSnapshot, retyped};
 use crate::document::ClipChange;
 use crate::document::controls::owner_places;
+use crate::document::written::WrittenChange;
 use crate::rows::WindowTime;
 use crate::model::{Clip, ClipContent, Control, Id, NestId, Note, freeze};
 
@@ -76,6 +78,12 @@ impl Session {
             .collect()
     }
 
+    /// Whether `note` is written at the beat `edge` of its clip or later, and
+    /// plays a little before it: a cut there puts the note after it.
+    fn plays_before(&self, note: &Note, edge: f64) -> bool {
+        note.start < edge - EPS && !note.meta.is_empty() && self.doc.kinds.stands(&note.meta, note.start, note.length).0 > edge - EPS
+    }
+
     /// The part of the clip `c` between two beats as a snapshot, or none
     /// when there is none. With `with_takes`, the snapshot holds the takes
     /// of the piece.
@@ -126,11 +134,23 @@ impl Session {
             (ClipContent::Midi { .. }, Some(notes)) => {
                 let whole = c.has_takes || c.clip.comp.is_some();
                 let mut kept = Vec::new();
+                let cut = |edge: f64| (edge - c.start()).abs() > EPS && (edge - c.end()).abs() > EPS;
                 for note in notes {
                     let start = c.start() + note.start;
-                    if start >= a - EPS && start < b - EPS {
-                        let length = if whole { note.length } else { note.length.min(b - start) };
-                        kept.push(note_at(note, start - a, length));
+                    let early = |edge: f64| cut(edge) && self.plays_before(note, edge - c.start());
+                    if (start >= a - EPS || early(a)) && start < b - EPS && !early(b) {
+                        let from = start.max(a);
+                        let length = note.length - (from - start);
+                        let length = if whole { length } else { length.min(b - from) };
+                        let mut piece = note_at(note, from - a, length);
+                        let over = c.start() + self.doc.kinds.stands(&note.meta, note.start, note.length).1 - b;
+                        let change = WrittenChange {
+                            by: Some(c.start() - a),
+                            longer: (!whole && cut(b) && over > EPS).then_some(-over),
+                            ..WrittenChange::plays(from - a, length)
+                        };
+                        self.doc.kinds.retime(&mut piece.meta, (note.start, note.length), &change);
+                        kept.push(piece);
                     }
                 }
                 fields.notes = Some(kept);

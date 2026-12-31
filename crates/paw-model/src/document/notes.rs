@@ -13,13 +13,14 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use anyhow::{Context, Result, bail};
-use paw_types::tempo::EPS;
+use paw_types::tempo::{EPS, TPQ};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::Document;
 use super::carry::carry;
 use super::values::Patch;
+use super::written::WrittenChange;
 use crate::model::check_notes;
 use crate::model::{Id, Note, NoteAttr, Notes, Project, Velocity, de_attr};
 
@@ -49,6 +50,11 @@ pub struct NoteChange {
 /// An attribute given in a change, as opposed to one left out.
 fn some_attr<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<NoteAttr>>, D::Error> {
     de_attr(d).map(Some)
+}
+
+/// The tick nearest to `beat`, in beats.
+fn on_tick(beat: f64) -> f64 {
+    (beat * f64::from(TPQ)).round() / f64::from(TPQ)
 }
 
 /// Put the value of `patch` in `slot`: a field that has no empty state
@@ -92,6 +98,20 @@ pub struct NotesEdit {
     pub set: Vec<NoteChange>,
     pub remove: Vec<usize>,
     pub add: Vec<Note>,
+}
+
+/// One step of notes: how far they go in the clip and on the page of
+/// notation, and how much louder they play.
+#[derive(Clone, Copy, Debug, Default, Deserialize, schemars::JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct NoteStep {
+    /// In beats. No note goes before the start of its clip.
+    pub by: f64,
+    /// How far they go on the page, in beats: `by` when not given. They
+    /// differ on a grid that swings.
+    pub page: Option<f64>,
+    /// Added to the velocity, from 1 to 127.
+    pub louder: i64,
 }
 
 /// New values for many notes of many clips, as columns
@@ -363,6 +383,37 @@ impl Document {
         })
     }
 
+    /// Take the notes at `places` of a clip a step on, as one edit. Their
+    /// written times and what marks added to their loudness go along.
+    pub fn clip_notes_step(&mut self, id: Id, places: &[usize], step: NoteStep) -> Result<()> {
+        let notes = self.project.midi(id)?.0;
+        let ticks = f64::from(TPQ);
+        let mut set = Vec::with_capacity(places.len());
+        for &place in places {
+            let note = notes.get(place).ok_or_else(|| no_note(id, place, notes.len()))?;
+            let mut change = NoteChange { index: Some(place), ..NoteChange::default() };
+            let mut told = WrittenChange::plays(note.start, note.length);
+            if step.by.abs() > EPS {
+                told.start = ((note.start + step.by) * ticks).round().max(0.0) / ticks;
+                told.by = Some(step.page.unwrap_or(step.by));
+                change.start = Patch::Set(told.start);
+            }
+            if step.louder != 0 {
+                let velocity = (i64::from(note.velocity.0) + step.louder).clamp(1, 127);
+                told.louder = Some(velocity - i64::from(note.velocity.0));
+                change.velocity = Patch::Set(Velocity(u8::try_from(velocity)?));
+            }
+            if !note.meta.is_empty() {
+                let mut meta = note.meta.clone();
+                if self.kinds.retime(&mut meta, (note.start, note.length), &told) {
+                    change.meta = Patch::Set(meta);
+                }
+            }
+            set.push(change);
+        }
+        self.clip_notes_edit(id, NotesEdit { set, ..NotesEdit::default() })
+    }
+
     /// Change many notes of many clips as one edit (`paw.api.notes_set`).
     /// A wrong entry changes nothing.
     pub fn notes_set(&mut self, columns: &NoteColumns) -> Result<()> {
@@ -372,15 +423,33 @@ impl Document {
         self.edit_named(|p| write_changes(p, changes, moves))
     }
 
-    /// The first note on `pitch` sounding at `beat`, and its place.
+    /// Change how many notes play, as one edit: each keeps its written time
+    /// when it has one.
+    pub(super) fn notes_play(&mut self, columns: &NoteColumns) -> Result<()> {
+        let mut changes = columns.changes(&self.project)?;
+        for clip in &mut changes {
+            let (old, _) = self.project.midi(clip.id)?;
+            for (place, note) in clip.changed.iter_mut().filter(|(_, note)| !note.meta.is_empty()) {
+                let was = (old[*place].start, old[*place].length);
+                let plays = WrittenChange::plays(note.start, note.length);
+                self.kinds.retime(&mut note.meta, was, &plays);
+            }
+        }
+        let moves = columns.moves();
+        self.edit_named(|p| write_changes(p, changes, moves))
+    }
+
+    /// The last note on `pitch` to start of those that sound at `beat`, and its place. A note
+    /// starts and ends at its nearest ticks, where a cursor on it is.
     pub fn clip_note_at(&self, id: Id, pitch: u8, beat: f64) -> Result<Option<(usize, &Note)>> {
         let (notes, _) = self.project.midi(id)?;
         Ok(notes
             .iter()
             .enumerate()
             // Notes are in the order they start: nothing later can be under the beat.
-            .take_while(|(_, n)| n.start - EPS <= beat)
-            .find(|(_, n)| n.pitch == pitch && beat < n.start + n.length - EPS))
+            .take_while(|(_, n)| on_tick(n.start) - EPS <= beat)
+            .filter(|(_, n)| n.pitch == pitch && beat < on_tick(n.start + n.length).max(on_tick(n.start) + 1.0 / f64::from(TPQ)) - EPS)
+            .last())
     }
 
     /// The notes within a range, each with its place.
@@ -496,6 +565,29 @@ mod tests {
             let Err(error) = set(&mut project, &columns) else { panic!("{columns:?} was taken") };
             assert_eq!(format!("{error:#}"), want, "{columns:?}");
             assert_eq!(notes(&project), before, "{columns:?} changed the notes");
+        }
+    }
+
+    /// A note that a player made late starts and ends between two ticks, and
+    /// the cursor is on a tick.
+    #[test]
+    fn the_note_at_a_beat_is_the_last_to_start_of_those_that_sound_on_its_tick() {
+        let mut project = project();
+        let clip: Clip = serde_json::from_value(json!({
+            "id": 4, "name": "late", "start": 8.0, "length": 8.0, "muted": false,
+            "content": { "kind": "midi", "notes": [
+                { "start": 1.000_000_4, "length": 1.0, "pitch": 60, "velocity": 100, "id": 11 },
+                { "start": 1.5, "length": 1.0, "pitch": 60, "velocity": 100, "id": 12 },
+                { "start": 2.6, "length": 0.000_000_1, "pitch": 60, "velocity": 100, "id": 13 },
+            ] },
+        }))
+        .unwrap();
+        Arc::make_mut(&mut project.parts[0]).clips.push(Arc::new(clip));
+        let mut document = Document::new(0.0);
+        document.project = project;
+        let at = |beat: f64| document.clip_note_at(4, 60, beat).unwrap().map(|(_, note)| note.id);
+        for (beat, want) in [(0.9, None), (1.0, Some(11)), (1.5, Some(12)), (2.0, Some(12)), (2.5, None), (2.6, Some(13))] {
+            assert_eq!(at(beat), want, "at {beat}");
         }
     }
 }

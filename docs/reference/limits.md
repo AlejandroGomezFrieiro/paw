@@ -561,7 +561,9 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A time signature written in notation is the time signature of the
     song, for every part.
   - A mark writes the MIDI only when it is written. Notes that the piano
-    roll moves under a dynamic later keep their velocities. A slur writes
+    roll moves under a dynamic later keep their velocities. A note that you
+    cut or copy and paste in notation gets the level of the marks and not the
+    difference that it had. A slur writes
     nothing (the notes are as long as they are).
   - What notation keeps of a note does not hold a tie that the meter does
     not need. A tied note is one MIDI note, written again as the meter

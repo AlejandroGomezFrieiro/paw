@@ -103,6 +103,29 @@ impl NoteGrid {
         (at < after).then_some(at)
     }
 
+    /// The index in its bar of the line of the grid with no swing at the
+    /// tick `t`, with the start of the bar and the start of the next one.
+    fn straight_line(&self, t: i64) -> Option<(i64, i64, i64)> {
+        let step = self.step.filter(|_| self.swing != 0 && t >= 0)?;
+        let (start, after) = self.bar(t);
+        let j = (2 * (t - start) * step.den + step.num).div_euclid(2 * step.num);
+        (start + (2 * j * step.num + step.den).div_euclid(2 * step.den) == t).then_some((j, start, after))
+    }
+
+    /// Where the line of the grid with no swing at the tick `t` is in this
+    /// grid, or `t` when no line is there.
+    pub(crate) fn swung(&self, t: i64) -> i64 {
+        let line = self.straight_line(t).zip(self.step);
+        line.and_then(|((j, start, after), step)| self.note_line(step, start, after, j)).unwrap_or(t)
+    }
+
+    /// Where the line of this grid at the tick `t` is with no swing, or `t`
+    /// when no line is there: a page has the lines of the straight grid.
+    pub(crate) fn straight(&self, t: i64) -> i64 {
+        let plain = t - self.swing;
+        if plain >= 0 && plain != t && self.swung(plain) == t { plain } else { t }
+    }
+
     /// The last line at or before the tick `t`.
     fn floor(&self, t: i64) -> i64 {
         if t <= 0 {

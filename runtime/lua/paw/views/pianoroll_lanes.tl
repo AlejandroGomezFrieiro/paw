@@ -8,6 +8,7 @@ local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
 local selections = require("paw.selection")
+local written = require("paw.written")
 local type DrawModule = require("paw.draw")
 local type EditModule = require("paw.edit")
 local type Roll = require("paw.views.pianoroll")
@@ -736,9 +737,7 @@ local function louder(sign: integer): contracts.KeyFn
   return function(ctx: contracts.KeyContext)
     local by = sign * (ctx.count or 1)
     local velocity: integer
-    if view:change(
-      function(n: types.Note) n.velocity = math.floor(util.clamp(n.velocity + by, 1, 127)); velocity = n.velocity end
-    ) then
+    if view:change(function(n: types.Note) written.louder(by)(n); velocity = n.velocity end) then
       paw.notify("velocity " .. velocity)
     else
       paw.notify("no note at the cursor: `l` goes to the next note", "warn")
@@ -758,15 +757,7 @@ local function louder_region(sign: integer): paw.keymap.Operator
     local by = sign * (ctx and ctx.count or 1)
     local only = selections.notes(sel)
     selections.each(
-      sel,
-      function(region: contracts.Region)
-        paw.edit.roll.each(
-          editing(),
-          region,
-          function(n: types.Note) n.velocity = math.floor(util.clamp(n.velocity + by, 1, 127)) end,
-          only
-        )
-      end
+      sel, function(region: contracts.Region) paw.edit.roll.step(editing(), region, {louder = by}, only) end
     )
   end
 end

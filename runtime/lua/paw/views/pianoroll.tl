@@ -2009,13 +2009,7 @@ end
 --- (made now when not given): nil for a grid of frames or of seconds,
 --- which Lua walks.
 local function native_grid(g?: timegrid.Grid): types.RollGrid
-  g = g or view:time_grid()
-  local s = g.setting
-  if s.kind == "note" then
-    return {step = {num = s.num, den = s.den}, swing = g.swing, meter = g.meter as {types.GridMeter}}
-  elseif s.kind == "bar" then
-    return {bars = s.bars or 1, meter = g.meter as {types.GridMeter}}
-  end
+  return timegrid.native(g or view:time_grid())
 end
 
 --- The layers that the painter of the kernel draws: the notes, and
@@ -2906,8 +2900,14 @@ view.grid = {
       return col
     end
     local origin = view:origin()
-    local _, to = motion.cell(origin + timegrid.tick(col), view:time_grid())
+    local _, to = motion.cell(origin + timegrid.tick(view.grid.stands(col)), view:time_grid())
     return timegrid.beat(to - origin)
+  end,
+  stands = function(col: number): number
+    if lane_grid() then
+      return col
+    end
+    return api.roll_stands(paw.edit.roll.clips(clips.portions() as EditModule.Target), col)
   end,
   offset = function(): integer
     if lane_grid() then

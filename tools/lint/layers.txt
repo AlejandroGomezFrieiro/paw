@@ -86,6 +86,8 @@ paw.timegrid
 paw.notes
 # The data of one note and its units: its fields and its own controllers.
 paw.note_data
+# The written time of a note beside the time that it plays at.
+paw.written
 # The moves of a clip and their owners, kept for the views and changed in place.
 paw.clip_moves
 paw.cursor

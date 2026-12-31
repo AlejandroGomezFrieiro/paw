@@ -1,7 +1,7 @@
 -- What the popovers write (`notation.popover`), each as an Ex command that
 -- takes a range, so that a popover, `:` and `:5,8` say the same thing:
 --
---   notation.dyn      mp, sfz, fp, p subito, mp<f, <, >, niente<
+--   notation.dyn      mp, sfz, fp, p subito, mp<f, <, >, niente<, even
 --   notation.tempo    Allegro q=132, q.=60, rit., accel., a tempo
 --   notation.meter    6/8, 3+3+2/8, C, ¢
 --   notation.key      Eb, f#m, D dorian, off
@@ -202,7 +202,7 @@ function W.parse_dynamic(text)
     return ""
   end)
   local from, pin, to = text:match("^(%a*)%s*([<>]?)%s*(%a*)$")
-  if not from then return nil, "a dynamic, a hairpin, or both: mp, mp<f, <, >, niente<" end
+  if not from then return nil, "a dynamic, a hairpin, or both: mp, mp<f, <, >, niente<, or even" end
   if from ~= "" and not dynamic_of(from) then return nil, "`" .. from .. "` is not a dynamic" end
   if to ~= "" and not dynamic_of(to) then return nil, "`" .. to .. "` is not a dynamic" end
   if pin == "" and to ~= "" then return nil, "two dynamics need a hairpin between them: " .. from .. "<" .. to end
@@ -215,6 +215,18 @@ function W.parse_dynamic(text)
   }
 end
 
+--- The beats of the dynamics written in a clip, in order.
+local function dynamics_of(sc)
+  local f = D.frame(sc)
+  local out = {}
+  for _, mk in ipairs(sc.marks or {}) do
+    local t = mk.kind == "dynamic" and midi.at_of(sc, f, mk.from)
+    if t then out[#out + 1] = (D.origin(sc) + t) / D.Q end
+  end
+  table.sort(out)
+  return out
+end
+
 --- Whether a dynamic is silence: a hairpin from or to it starts or ends with a circle.
 local function is_silence(name)
   local sign = name and signs.get(name)
@@ -223,22 +235,44 @@ end
 
 --- The next dynamic written after a beat of the clip, or nil.
 local function next_dynamic(sc, beat)
-  local f = D.frame(sc)
-  local origin = D.origin(sc)
-  local best
-  for _, mk in ipairs(sc.marks or {}) do
-    if mk.kind == "dynamic" then
-      local t = midi.at_of(sc, f, mk.from)
-      local b = t and (origin + t) / D.Q
-      if b and b > beat + EPS and (not best or b < best) then best = b end
-    end
+  for _, at in ipairs(dynamics_of(sc)) do
+    if at > beat + EPS then return at end
   end
-  return best
+end
+
+--- The last dynamic written at a beat of the clip or before it, or nil.
+local function dynamic_before(sc, beat)
+  local found
+  for _, at in ipairs(dynamics_of(sc)) do
+    if at <= beat + EPS then found = at end
+  end
+  return found
+end
+
+--- Make notes as loud as each other: those of the range or the selection,
+--- else those that the dynamic in force at the cursor reaches.
+local function even(ctx)
+  local a, b, ranged = span(ctx)
+  local r = region(ctx)
+  if not ranged then
+    local sc = view.score_of(view:clip():get())
+    a, b = dynamic_before(sc, a) or 0, next_dynamic(sc, a)
+  end
+  local kind = r and r.kind
+  if kind == "line" then
+    a, b = nil, nil
+  end
+  local n = view:even(a, b, kind == "block" and r.r0 or nil, kind == "block" and r.r1 or nil)
+  paw.notify(
+    n == 0 and "the notes are as loud as each other already"
+      or (n == 1 and "1 note" or n .. " notes") .. " made even: no accent of the player is left"
+  )
 end
 
 function W.dynamic(ctx)
   if not need_clip() then return end
   local text = words(ctx)
+  if text == "even" then return even(ctx) end
   local a, b, ranged = span(ctx)
   if text == "off" then
     take_mark(a, "dynamic")

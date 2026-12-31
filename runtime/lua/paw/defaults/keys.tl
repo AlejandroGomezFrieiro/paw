@@ -31,6 +31,7 @@ local type CommandArg = contracts.CommandArg
 local type Candidates = {string | contracts.CompleteCandidate}
 local api = paw.api
 local songmaster = require("paw.songmaster")
+local written = require("paw.written")
 local util = paw.util
 local command, map = paw.command, paw.keymap.set
 local cursor, transport = paw.cursor, paw.transport
@@ -1429,8 +1430,8 @@ local function to_chord(dir: integer, count: integer)
   -- The lowest note of each chord: the first of the notes of one start.
   for i, n in ipairs(notes) do
     local before, after = notes[i - 1], notes[i + 1]
-    local first = not before or math.abs(before.start - n.start) > 1e-9
-    if first and after and math.abs(after.start - n.start) < 1e-9 then
+    local first = not before or not noteobj.together(before, n)
+    if first and after and noteobj.together(after, n) then
       starts[#starts + 1] = n as Start
     end
   end
@@ -1635,7 +1636,7 @@ for _, lhs in ipairs({"ib", "ab"}) do
       if not clip then
         return
       end
-      local n = paw.time.bar_of(paw.timegrid.beat(roll.tick))
+      local n = paw.time.bar_of(clip.start + roll.grid.stands(paw.timegrid.beat(roll.tick) - clip.start))
       return stretch(paw.time.bar_start(n) - clip.start, paw.time.bar_start(n + (ctx.count or 1)) - clip.start)
     end,
     "This bar, or N bars from it"
@@ -1794,23 +1795,30 @@ pop_register(
   end,
   "Change: delete and enter notes"
 )
+--- How many ticks `steps` lines of the grid are from the beat `line` of the
+--- roll, and how many they are on the page from `place`, where that line is
+--- there.
+local function lines_on(line: number, place: number, steps: integer): integer, integer
+  local origin, g = roll:origin(), roll:time_grid()
+  local from, at = origin + paw.timegrid.tick(line), origin + paw.timegrid.tick(place)
+  return paw.motion.relative(from, steps, g) - from, paw.motion.relative(at, steps, g:even()) - at
+end
 --- `>` `<`: the notes of a region move `steps` grid steps, and keep their
 --- offsets from the grid (paw/motion.tl, rule 6). The first note goes to
 --- the line `steps` lines after its own, and the others and the cursor
---- move as far. No note goes before the start of its clip.
+--- move as far. On the page they go as many lines of the straight grid, also
+--- when the grid swings. No note goes before the start of its clip.
 local function shift_notes(clip: Target, region: Region, steps: integer, only: Only, ctx: KeyContext)
-  local first = edit.roll.first(clip, region, only)
-  if not first then
+  edit.roll.settle(clip)
+  local line, place = edit.roll.first(clip, region, only)
+  if not line then
     return
   end
-  local anchor = roll:origin() + paw.timegrid.tick(first)
-  local by = paw.motion.relative(anchor, steps, roll:time_grid()) - anchor
-  if region.kind ~= "line" and first >= 0 then
-    by = math.max(by, -paw.timegrid.tick(first))
+  local by, page = lines_on(line, place, steps)
+  if region.kind ~= "line" and line >= 0 then
+    by, page = math.max(by, -paw.timegrid.tick(line)), math.max(page, -paw.timegrid.tick(place))
   end
-  edit.roll.each(
-    clip, region, function(n: Note) n.start = paw.timegrid.beat(math.max(0, paw.timegrid.tick(n.start) + by)) end, only
-  )
+  edit.roll.step(clip, region, {by = paw.timegrid.beat(by), page = paw.timegrid.beat(page)}, only)
   if region.kind ~= "line" and on_primary(ctx) then
     roll:set_tick(roll.tick + by)
   end
@@ -1836,6 +1844,7 @@ pop(
   "=",
   function(clip: Target, region: Region, _: KeyContext, only: Only)
     local origin, g = roll:origin(), roll:time_grid()
+    edit.roll.settle(clip)
     edit.roll.each(
       clip,
       region,
@@ -1849,7 +1858,9 @@ pop(
         if finish <= start then
           finish = paw.motion.edge(start, 1, 1, g)
         end
-        n.start, n.length = paw.timegrid.beat(start - base), paw.timegrid.beat(finish - start)
+        local to, length = paw.timegrid.beat(start - base), paw.timegrid.beat(finish - start)
+        n.meta = written.plays(n, to, length)
+        n.start, n.length = to, length
       end,
       only
     )
@@ -2067,29 +2078,46 @@ pmap(
   "Paste at the cursor",
   {action = "edit.paste_before"}
 )
---- The note under the cursor: where it starts and ends, in ticks of the song.
-local function note_ticks(): integer, integer
+--- The note under the cursor: where it starts and ends for a command, in
+--- beats of the roll, and how late it plays there.
+local function note_lines(): number, number, number
   local note = roll:note_at(roll.pitch, roll:beat())
   if not note then
     return
   end
-  local origin = roll:origin()
-  return origin + paw.timegrid.tick(note.start), origin + paw.timegrid.tick(note.start + note.length)
+  local swung = paw.timegrid.swung(roll:time_grid())
+  local start, finish = written.stands(note as Note, swung, paw.timegrid.beat(roll:origin()))
+  return start, finish, note.start - start
+end
+--- Put the end of the note `n` on the line at the beat `line` of its clip,
+--- which is at `place` on the page.
+local function end_on(n: Note, line: number, place: number)
+  local length = math.max(1 / 64, line - n.start)
+  n.meta = written.ends(n, place - written.finish(n), length)
+  n.length = length
 end
 --- A note's length is `Alt-h` `Alt-l`, as a clip's is in the arrange view:
 --- its end goes to the lines of the grid (paw/motion.tl, rule 7). `+` `-`
 --- are its pitch, its main value.
 local function resize(dir: integer): function(KeyContext)
   return function(ctx: KeyContext)
-    local start, finish = note_ticks()
+    edit.roll.settle(paw.roll_clips.portions() as Target)
+    local start, finish, late = note_lines()
     if not start then
       return
     end
-    local to = paw.motion.edge(finish, dir, ctx.count or 1, roll:time_grid())
-    if to <= start then
+    local origin, g = roll:origin(), roll:time_grid()
+    local to = paw.motion.edge(origin + paw.timegrid.tick(finish), dir, ctx.count or 1, g)
+    if to <= origin + paw.timegrid.tick(start) then
       return paw.notify("the note is as short as the grid lets it be", "warn")
     end
-    roll:change(function(n: Note) n.length = paw.timegrid.beat(to - start) end)
+    local by = paw.timegrid.beat(to - origin) - start
+    roll:change(
+      function(n: Note)
+        local line = n.start - late + by
+        end_on(n, line, line - paw.timegrid.beat(to - g:straight(to)))
+      end
+    )
   end
 end
 pmap("<A-l>", resize(1), "Lengthen the note to the next grid line")
@@ -2100,15 +2128,24 @@ keymap.classic("-", resize(-1), {view = "pianoroll", desc = "Shorten the note"})
 --- (rule 6). The cursor moves with it.
 local function move_note(dir: integer): function(KeyContext)
   return function(ctx: KeyContext)
-    local start = note_ticks()
-    if not start then
+    edit.roll.settle(paw.roll_clips.portions() as Target)
+    local line, _, late = note_lines()
+    if not line then
       return
     end
-    local by = paw.motion.relative(start, dir * (ctx.count or 1), roll:time_grid()) - start
+    local origin, g = roll:origin(), roll:time_grid()
+    local place = paw.timegrid.beat(g:straight(origin + paw.timegrid.tick(line)) - origin)
+    if math.abs(line + late - place) < math.abs(late) then
+      line, late = place, line + late - place
+    end
+    local by, page = lines_on(line, place, dir * (ctx.count or 1))
     local moved = roll:change(
       function(n: Note)
-        by = math.max(by, -paw.timegrid.tick(n.start))
-        n.start = paw.timegrid.beat(paw.timegrid.tick(n.start) + by)
+        by = math.max(by, -paw.timegrid.tick(n.start - late))
+        page = math.max(page, -paw.timegrid.tick(n.start - late + place - line))
+        local to = paw.timegrid.beat(math.max(0, paw.timegrid.tick(n.start) + by))
+        n.meta = written.goes(n, paw.timegrid.beat(page), to)
+        n.start = to
       end
     )
     if moved then
@@ -2138,17 +2175,13 @@ pmap("<C-a>", transpose(1), "Move the note up a semitone for each of the count",
 pmap("<C-x>", transpose(-1), "Move the note down a semitone for each of the count", down)
 pmap(
   "}",
-  function(ctx: KeyContext)
-    roll:change(function(n: Note) n.velocity = math.min(127, n.velocity + 10 * (ctx.count or 1)) end)
-  end,
+  function(ctx: KeyContext) roll:change(written.louder(10 * (ctx.count or 1))) end,
   "Louder",
   {role = "second+", action = "note.velocity by=10"}
 )
 pmap(
   "{",
-  function(ctx: KeyContext)
-    roll:change(function(n: Note) n.velocity = math.max(1, n.velocity - 10 * (ctx.count or 1)) end)
-  end,
+  function(ctx: KeyContext) roll:change(written.louder(-10 * (ctx.count or 1))) end,
   "Softer",
   {role = "second-", action = "note.velocity by=-10"}
 )
@@ -2418,7 +2451,7 @@ px(
 px(
   "}",
   function(clip: Target, region: Region, _: KeyContext, only: Only)
-    edit.roll.each(clip, region, function(n: Note) n.velocity = math.min(127, n.velocity + 10) end, only)
+    edit.roll.step(clip, region, {louder = 10}, only)
   end,
   "Louder",
   "second+"
@@ -2426,7 +2459,7 @@ px(
 px(
   "{",
   function(clip: Target, region: Region, _: KeyContext, only: Only)
-    edit.roll.each(clip, region, function(n: Note) n.velocity = math.max(1, n.velocity - 10) end, only)
+    edit.roll.step(clip, region, {louder = -10}, only)
   end,
   "Softer",
   "second-"
@@ -2437,15 +2470,17 @@ px(
 local function resize_region(dir: integer): RollOp
   return function(clip: Target, region: Region, ctx: KeyContext, only: Only)
     local origin, g = roll:origin(), roll:time_grid()
+    local swung = paw.timegrid.swung(g)
+    edit.roll.settle(clip)
     edit.roll.each(
       clip,
       region,
       function(n: Note, offset: number)
-        local start = origin + paw.timegrid.tick(offset + n.start)
-        local finish = origin + paw.timegrid.tick(offset + n.start + n.length)
-        local to = paw.motion.edge(finish, dir, ctx.count or 1, g)
-        if to > start then
-          n.length = paw.timegrid.beat(to - start)
+        local from = origin + paw.timegrid.tick(offset)
+        local start, finish = written.stands(n, swung, paw.timegrid.beat(from))
+        local to = paw.motion.edge(from + paw.timegrid.tick(finish), dir, ctx.count or 1, g)
+        if to > from + paw.timegrid.tick(start) then
+          end_on(n, paw.timegrid.beat(to - from), paw.timegrid.beat(g:straight(to) - from))
         end
       end,
       only

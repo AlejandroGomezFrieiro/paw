@@ -496,6 +496,7 @@ local record contracts
     label: function(): string
     down: integer
     extent: function(row: number, col: number): number
+    stands: function(col: number): number
     mark: function(): GridMark
     jump: function(pos: GridMark)
     search: function(text: string): {GridHit}
@@ -1547,6 +1548,7 @@ local record contracts
 
   record MetaKey is Kind
     version: integer
+    written: types.WrittenFields
     times: {string: types.ListTimes}
   end
 
@@ -2081,6 +2083,13 @@ local record contracts
     project: boolean
   end
 
+  record MetaEntry is {string}
+    title: string
+    version: integer
+    written: types.WrittenFields
+    times: {string: types.ListTimes}
+  end
+
   interface Triggers
     cmd: string | {string | CmdTrigger}
     keys: string | {string | KeyTrigger}
@@ -2099,6 +2108,7 @@ local record contracts
     optional: {string: string}
     provides: {string}
     needs: {string}
+    meta: {MetaEntry}
   end
 
   record ExtEntry

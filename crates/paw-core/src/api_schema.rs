@@ -66,6 +66,7 @@ fn described() -> (Map<String, Value>, Vec<crate::api::Signature>) {
     // The data of a MIDI clip.
     generator.subschema_for::<Note>();
     generator.subschema_for::<Control>();
+    generator.subschema_for::<crate::session::written::WrittenFields>();
     generator.subschema_for::<ListTimes>();
     // The takes of a clip, with what each holds.
     generator.subschema_for::<crate::session::TakesData>();

@@ -16,9 +16,9 @@ use serde_json::Value;
 use crate::closing::Closing;
 use crate::keymap::{Action, Aimed, Binding, Change, Done, Edit, Level, Mode, Native, NoteGrid, Object, Operator, Region, RegionKind, Repeat, RollMotion, RollNative, RollStep, RollTarget, Said, Target, Typing};
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
-use crate::session::notes::NoteRange;
+use crate::session::notes::{NoteRange, NoteStep};
 use crate::model::Note;
-use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteAt, NoteRegion, NoteShape, NoteSpot, NoteValue, RollClip, RollContext, RollPasteSpot, VoiceNote};
+use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, Lines, NoteAt, NoteRegion, NoteShape, NoteSpot, NoteValue, RollClip, RollContext, RollPasteSpot, VoiceNote, inside_each};
 use crate::view_state::{AutoName, AutoPlace, Look, RollCursor, RollWindow, WindowId, beat_of, tick_of};
 
 use super::Shared;
@@ -130,9 +130,18 @@ fn refuses_edits(sh: &Shared, roll: &RollWindow, map: &PitchMap, native: &RollNa
 
 /// The clips of `map` as the rules of the cut and the paste take them.
 /// The kernel gives a clip that refuses an edit to Lua first
-/// ([`refuses_edits`]), so no clip has a refusal here.
-fn edited(map: &PitchMap) -> Vec<RollClip> {
-    map.clips.iter().map(|clip| RollClip { clip: clip.id, offset: clip.offset, shift: i32::try_from(clip.shift).unwrap_or(0), refusal: None }).collect()
+/// ([`refuses_edits`]), so no clip has a refusal here. `grid` is the note
+/// grid of the window.
+fn edited(map: &PitchMap, grid: Option<&NoteGrid>) -> Vec<RollClip> {
+    let swung = grid.filter(|grid| grid.swing != 0);
+    let clip = |clip: &crate::rows::pitch::EditedClip| RollClip {
+        clip: clip.id,
+        offset: clip.offset,
+        shift: i32::try_from(clip.shift).unwrap_or(0),
+        refusal: None,
+        swung: swung.cloned(),
+    };
+    map.clips.iter().map(clip).collect()
 }
 
 /// Where an operator of the roll acts: the region, the notes of a
@@ -168,7 +177,7 @@ fn note_object(sh: &Shared, map: &PitchMap, roll: &RollWindow, count: Option<u32
     let Some(active) = map.clips.first() else { return Ok(Found::Lua) };
     let origin = tick_of(active.start);
     let beat = beat_of(roll.tick - origin);
-    let object = sh.session.borrow().note_object(&edited(map), roll.pitch, beat, count.unwrap_or(1), around)?;
+    let object = sh.session.borrow().note_object(&edited(map, None), roll.pitch, beat, count.unwrap_or(1), around)?;
     let Some(object) = object else { return Ok(Found::Nothing(None)) };
     let cursor = crate::keymap::roll_cursor_at(map, roll.pitch, object.region.c0);
     Ok(Found::At(Aim { region: object.region, only: object.only, members: object.members, cursor }))
@@ -183,6 +192,8 @@ struct Take<'a> {
     repeats: bool,
     register: Option<&'a str>,
     keys: Vec<String>,
+    /// The note grid of the window.
+    grid: Option<&'a NoteGrid>,
 }
 
 /// The name of the undo step of `binding` on a set of `members`: with two
@@ -195,7 +206,7 @@ fn step_label(binding: &Binding, members: usize) -> Option<String> {
 /// Copy the notes of `aim` in the clips of `map` for `y`, or take them out
 /// for `d` in one undo step that `label` names.
 fn take_notes(sh: &Shared, take: &Take, map: &PitchMap, aim: &Aim) -> anyhow::Result<Value> {
-    let clips = edited(map);
+    let clips = edited(map, take.grid);
     let mut session = sh.session.borrow_mut();
     if take.builtin != Operator::Delete {
         return session.roll_yank(&clips, aim.region, aim.only.as_ref());
@@ -257,6 +268,7 @@ pub(crate) fn operate(sh: &Shared, native: &Native, operator: &Binding, target: 
         repeats: operator.joins.repeats == Repeat::Atom,
         register: typing.register.as_deref(),
         keys: typing.keys_typed(key),
+        grid: roll_native.grid.as_ref(),
     };
     Operation::Done(act(sh, native.window, &take, &map, &roll, &aim))
 }
@@ -392,7 +404,7 @@ fn note_value(sh: &Shared, window: WindowId, native: &RollNative, change: NoteVa
         NoteValue::Velocity(by) => NoteValue::Velocity(by.saturating_mul(times)),
     };
     let beat = beat_of(roll.tick - tick_of(active.start));
-    let changed = sh.session.borrow_mut().roll_note_value(&edited(map), roll.pitch, beat, change);
+    let changed = sh.session.borrow_mut().roll_note_value(&edited(map, None), roll.pitch, beat, change);
     match changed {
         Ok(true) => {}
         Ok(false) => return Vec::new(),
@@ -437,6 +449,7 @@ fn delete_note(sh: &Shared, native: &Native, binding: &Binding, typing: &Typing,
         repeats: binding.joins.repeats == Repeat::Atom,
         register: typing.register.as_deref(),
         keys,
+        grid: native.roll.as_ref().and_then(|roll| roll.grid.as_ref()),
     };
     Some(vec![act(sh, native.window, &take, map, roll, &aim)])
 }
@@ -456,7 +469,7 @@ fn paste(sh: &Shared, window: WindowId, native: &RollNative, before: bool, bindi
         (Held::of(keymap.seats.registers(seat).get(typing.register.as_deref())), last)
     };
     let pitch = i32::try_from(roll.pitch).unwrap_or_default();
-    let spot = RollPasteSpot { clips: edited(map), beat: beat_of(roll.tick - tick_of(active.start)), pitch, step: native.step };
+    let spot = RollPasteSpot { clips: edited(map, native.grid.as_ref()), beat: beat_of(roll.tick - tick_of(active.start)), pitch, step: native.step };
     let pasted = held.and_then(|held| {
         let mut session = sh.session.borrow_mut();
         session.doc.undo_label(None);
@@ -548,7 +561,9 @@ functions! {
     /// The notes of the clip `clip` that the region `region` of the roll
     /// holds, at the pitches that the roll shows, and the place of each
     /// among the notes of the clip (from 1). With `only`, only those
-    /// notes. A note belongs to the region it starts in.
+    /// notes. A note belongs to the region it starts in, and one that plays
+    /// less than an eighth of a beat from its written place to the region
+    /// that it is written in.
     fn roll_notes(_, sh, clip: Data<RollClip>, region: Data<NoteRegion>, only: Option<Data<Vec<ChosenNotes>>>) -> Many<(Vec<Note>, Vec<usize>)> {
         let shown = sh.session.borrow().roll_notes(&clip.0, region.0, chosen(only).as_ref()).lua()?;
         Ok(Many(shown.into_iter().map(|shown| (shown.note, shown.place + 1)).unzip()))
@@ -557,10 +572,21 @@ functions! {
     /// in the order of `notes`. A note has its id `id`, its pitch `pitch` and
     /// its start `start` in beats of its clip. With `only`, a note must also
     /// be one of those notes: of the clip `clip`, or, without it, of any
-    /// clip. A note belongs to the region it starts in.
-    fn roll_inside_each(_, _sh, region: Data<NoteRegion>, notes: Data<Vec<NoteAt>>, clip: Option<crate::model::Id>, only: Option<Data<Vec<ChosenNotes>>>) -> Vec<bool> {
-        let chosen = chosen(only);
-        Ok(notes.0.iter().map(|note| region.0.picks(chosen.as_ref(), clip, note.id, note.pitch, note.start)).collect())
+    /// clip. A note belongs to the region it starts in, and one that plays
+    /// less than an eighth of a beat from its written place (its `meta` and
+    /// `length` tell it) to the region that it is written in. `swung` is the
+    /// note grid of the window when it swings (`RollClip`).
+    fn roll_inside_each(_, sh, region: Data<NoteRegion>, notes: Data<Vec<NoteAt>>, clip: Option<crate::model::Id>, only: Option<Data<Vec<ChosenNotes>>>, swung: Option<Data<NoteGrid>>) -> Vec<bool> {
+        let session = sh.session.borrow();
+        let origin = clip.and_then(|clip| session.doc.project.clip(clip)).map_or(0.0, |clip| clip.start);
+        let lines = Lines::new(&session.doc.kinds, swung.as_ref().map(|grid| &grid.0), origin);
+        Ok(inside_each(lines, region.0, chosen(only).as_ref(), clip, &notes.0))
+    }
+    /// Where the beat `beat` of the first of the clips `clips` is for a
+    /// command: where a note that starts there is written, when it plays less
+    /// than an eighth of a beat from that place, else the beat.
+    fn roll_stands(_, sh, clips: Data<Vec<RollClip>>, beat: f64) -> f64 {
+        sh.session.borrow().roll_stands(&clips.0, beat).lua()
     }
     /// The notes of the region `region` of the clips `clips` as a register
     /// value: `{ kind = "notes", shape, top, length, notes }`. Each note
@@ -582,6 +608,25 @@ functions! {
             Edited::Done(value) => Ok(Many((Raw(to_lua(lua, &value)?), None))),
             Edited::Refused(refusal) => Ok(Many((Raw(mlua::Value::Nil), Some(refusal)))),
         }
+    }
+    /// The line that the first note of the region `region` of the clips
+    /// `clips` counts from (`note_stands`), and where that line is on the page,
+    /// in beats of the first clip, or nil when the region has no note. With
+    /// `only`, only those notes.
+    /// @type function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): number, number
+    fn roll_first(_, sh, clips: Data<Vec<RollClip>>, region: Data<NoteRegion>, only: Option<Data<Vec<ChosenNotes>>>) -> Many<(Option<f64>, Option<f64>)> {
+        Ok(Many(sh.session.borrow().roll_first(&clips.0, region.0, chosen(only).as_ref()).lua()?.unzip()))
+    }
+    /// Move the notes of the region `region` by `step.by` beats, on the page
+    /// too, and make them `step.louder` louder. Gives how many notes there
+    /// are. Nothing changes when a clip that holds some of them refuses an
+    /// edit: then it gives nil and the reason.
+    /// @type function(clips: {types.RollClip}, region: types.NoteRegion, step: types.NoteStep, only?: {types.ChosenNotes}): integer, string
+    fn roll_step(_, sh, clips: Data<Vec<RollClip>>, region: Data<NoteRegion>, step: Data<NoteStep>, only: Option<Data<Vec<ChosenNotes>>>) -> Many<(Option<usize>, Option<String>)> {
+        Ok(Many(match sh.session.borrow_mut().roll_step(&clips.0, region.0, step.0, chosen(only).as_ref()).lua()? {
+            Edited::Done(count) => (Some(count), None),
+            Edited::Refused(refusal) => (None, Some(refusal)),
+        }))
     }
     /// Put the register value `value` into the clips `clips` at pitch
     /// `pitch` and beat `beat` of the first clip. Notes yanked from one of

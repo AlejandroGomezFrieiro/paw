@@ -48,6 +48,7 @@ local options = require("paw.options")
 local objects = require("paw.objects")
 local axis = require("paw.axis")
 local consts = require("paw.types.consts")
+local type types = require("paw.types")
 
 local TPQ = consts.TPQ
 
@@ -188,6 +189,9 @@ local record M
   --- A function that gives the time of the scope, `from, to` in beats, or
   --- nil for all of it: paw/scope.tl sets it.
   bounds: function(): number, number
+  --- A function that gives the columns a beat of the note grid of the window
+  --- of the roll, or nil: paw/roll_window.tl sets it.
+  note_zoom: function(): number
 end
 
 M.TPQ = TPQ
@@ -383,6 +387,40 @@ function Grid:note_line(start: integer, after: integer, j: integer): integer
   if at < after then
     return at
   end
+end
+
+--- This grid with no swing: a page has these lines. Line `k` of a bar of a
+--- grid that swings is written as line `k` of the straight one.
+function Grid:even(): Grid
+  if self.swing == 0 then
+    return self
+  end
+  local even: Grid = {}
+  for key, value in pairs(self as {string: string}) do
+    (even as {string: string})[key] = value
+  end
+  even.swing = 0
+  return setmetatable(even, GridMeta)
+end
+
+--- Where the line at tick `t` is in the straight grid (`even`), or `t` when
+--- no line that swings is there.
+function Grid:straight(t: integer): integer
+  local plain = t - self.swing
+  if self.swing == 0 or plain < 0 then
+    return t
+  end
+  local s = self.setting
+  local start, after = self:bar(plain)
+  local j = (2 * (plain - start) * s.den + s.num) // (2 * s.num)
+  return j % 2 == 1 and self:note_line(start, after, j) == t and plain or t
+end
+
+--- Where the line of the straight grid at tick `t` is in this grid, or `t`
+--- when no line is there.
+function Grid:swung(t: integer): integer
+  local to = t + self.swing
+  return self:straight(to) == t and to or t
 end
 
 --- Line `k` of a time grid: `k` periods from 0 seconds, as a tick.
@@ -804,6 +842,35 @@ function M.window(opts?: WindowOptions): Grid
       tick_at = function(s: number): number return time.to_beat(s) * TPQ end,
     }
   )
+end
+
+--- A grid as the kernel walks it, or nil for one of seconds or of frames. It
+--- has no folds and no scope there.
+function M.native(g: Grid): types.RollGrid
+  local s = g.setting
+  if s.kind == "note" then
+    return {step = {num = s.num, den = s.den}, swing = g.swing, meter = g.meter as {types.GridMeter}}
+  elseif s.kind == "bar" then
+    return {bars = s.bars or 1, meter = g.meter as {types.GridMeter}}
+  end
+end
+
+--- The grid of the note editors in the window with the keys, when it swings,
+--- else nil.
+function M.swinging(): Grid
+  if (options.opt.swing or 50) <= 50 then
+    return nil
+  end
+  local g = M.window({note = true, bare = true, zoom = M.note_zoom and M.note_zoom()})
+  return g.swing ~= 0 and g or nil
+end
+
+--- The grid `g` of the note editors (`swinging` when not given) when it
+--- swings, for the edits of the kernel that count from its lines
+--- (`types.RollClip`), else nil.
+function M.swung(g?: Grid): types.RollGrid
+  g = g or M.swinging()
+  return g and g.swing ~= 0 and M.native(g) or nil
 end
 
 --- The step of a grid in beats, for code that needs a number: a number

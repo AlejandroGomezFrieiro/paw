@@ -29,11 +29,13 @@ end
 
 --- Replace the notes of a clip that `pick(notes)` chooses with what
 --- `fn(notes)` makes of them. The clip grows to hold notes that now reach
---- past its end. When `fn` scaled the time of every note of the clip
---- (`scaled`), what other extensions keep at a time of the clip goes along.
---- Returns how many notes were picked.
+--- past its end, or that now start there when `fn` says, with a second value
+--- of true, that it only changed how they play. When `fn` scaled the time of
+--- every note of the clip (`scaled`), what other extensions keep at a time of
+--- the clip goes along. Returns how many notes were picked.
 function M.apply_to_clip(clip, pick, fn)
   local inside, keep = {}, {}
+  paw.written.settle(clip.id)
   local all = clip:notes()
   local picked = pick(all)
   for i, n in ipairs(all) do
@@ -45,11 +47,11 @@ function M.apply_to_clip(clip, pick, fn)
   end
   if #inside == 0 then return 0 end
   local finish, whole = 0, #keep == 0
-  local made = fn(inside)
+  local made, feel = fn(inside)
   local scaled = whole and made.scaled
   for _, n in ipairs(made) do
     keep[#keep + 1] = n
-    finish = math.max(finish, n.start + n.length)
+    if not feel or n.start > clip.length - EPS then finish = math.max(finish, n.start + n.length) end
   end
   if finish > clip.length + EPS then
     local grid = paw.editor.step()
@@ -214,6 +216,32 @@ local function seed()
   return math.floor(api.now() * 1000 + seeds) % 2147483646
 end
 
+--- The functions of the module that change how notes play and not what is
+--- written: the page of a score stays as it is (`paw.written`).
+local plays = {}
+for _, name in ipairs({ "humanize", "strum", "legato", "staccato", "quantize", "remove_overlaps" }) do
+  plays[name] = function(notes, opts) return paw.written.played(notes, mo[name](notes, opts)), true end
+end
+
+--- The functions of the module that make other music of the notes: they make
+--- the same of the notes as they are written.
+local moves = {
+  arpeggiate = function(notes, opts)
+    return paw.written.moved(
+      notes,
+      function(list, page) return mo.arpeggiate(list, page and paw.util.merge(opts, { gate = 1 }) or opts) end
+    )
+  end,
+}
+for _, name in ipairs({ "stretch", "double_time", "half_time", "set_length" }) do
+  moves[name] = function(notes, opts)
+    return paw.written.moved(notes, function(list) return mo[name](list, opts) end)
+  end
+end
+--- The notes of a clip that starts at the beat `start` of the song, the last
+--- one first. The lines of a grid that swings stay where they are.
+function moves.reverse(notes, start) return paw.written.moved(notes, mo.reverse, start) end
+
 local last_seed
 local op = M.operator
 keymap.group("gz", "music ops")
@@ -222,7 +250,7 @@ op("gzh", "Humanize timing and velocity", ALL, function(notes, amount, info)
     last_seed = seed()
     M.said = string.format("humanized, seed %d (:lua paw.opt.musicops_seed = %d repeats it)", last_seed, last_seed)
   end
-  return mo.humanize(notes, {
+  return plays.humanize(notes, {
     timing = pct(amount) or opt("humanize_timing"),
     velocity = amount or opt("humanize_velocity"),
     length = opt("humanize_length"),
@@ -234,7 +262,7 @@ op(
   "Strum chords upwards",
   ALL,
   function(notes, amount)
-    return mo.strum(notes, { step = pct(amount) or opt("strum"), dir = "up", tolerance = opt("together") })
+    return plays.strum(notes, { step = pct(amount) or opt("strum"), dir = "up", tolerance = opt("together") })
   end
 )
 op(
@@ -242,7 +270,7 @@ op(
   "Strum chords downwards",
   ALL,
   function(notes, amount)
-    return mo.strum(notes, { step = pct(amount) or opt("strum"), dir = "down", tolerance = opt("together") })
+    return plays.strum(notes, { step = pct(amount) or opt("strum"), dir = "down", tolerance = opt("together") })
   end
 )
 for lhs, mode in pairs({ gzp = "up", gzP = "down", gzb = "updown", gzB = "played" }) do
@@ -251,7 +279,7 @@ for lhs, mode in pairs({ gzp = "up", gzP = "down", gzb = "updown", gzB = "played
     "Arpeggiate chords " .. (mode == "played" and "as played" or mode),
     ALL,
     function(notes, amount)
-      return mo.arpeggiate(notes, {
+      return moves.arpeggiate(notes, {
         mode = mode,
         step = amount and 1 / amount or opt("arp_step") or paw.editor.step(),
         gate = opt("arp_gate"),
@@ -264,20 +292,20 @@ op(
   "gzl",
   "Legato: hold each note to the next",
   ALL,
-  function(notes) return mo.legato(notes, { gap = opt("legato_gap") }) end
+  function(notes) return plays.legato(notes, { gap = opt("legato_gap") }) end
 )
 op(
   "gzt",
   "Staccato: shorten the notes",
   ALL,
-  function(notes, amount) return mo.staccato(notes, { factor = pct(amount) or opt("staccato") }) end
+  function(notes, amount) return plays.staccato(notes, { factor = pct(amount) or opt("staccato") }) end
 )
 op(
   "gzq",
   "Quantize, with strength and swing",
   ALL,
   function(notes, amount, info)
-    return mo.quantize(notes, {
+    return plays.quantize(notes, {
       grid = paw.editor.step(),
       strength = pct(amount) or opt("strength"),
       swing = opt("swing"),
@@ -290,7 +318,7 @@ op(
   "Quantize with swing",
   ALL,
   function(notes, amount, info)
-    return mo.quantize(notes, {
+    return plays.quantize(notes, {
       grid = paw.editor.step(),
       strength = opt("strength"),
       swing = pct(amount) or opt("swing_amount"),
@@ -323,9 +351,9 @@ op(
   ALL,
   function(notes, amount) return mo.accent(notes, { amount = amount or opt("accent"), grid = 1 }) end
 )
-op("gzr", "Reverse in time", ALL, function(notes) return mo.reverse(notes) end)
-op("gzd", "Double time: twice as fast", ALL, function(notes) return mo.double_time(notes) end)
-op("gzD", "Half time: half as fast", ALL, function(notes) return mo.half_time(notes) end)
+op("gzr", "Reverse in time", ALL, function(notes, _, info) return moves.reverse(notes, info.start) end)
+op("gzd", "Double time: twice as fast", ALL, function(notes) return moves.double_time(notes) end)
+op("gzD", "Half time: half as fast", ALL, function(notes) return moves.half_time(notes) end)
 op(
   "gzu",
   "Invert chords upwards",
@@ -382,7 +410,7 @@ op(
   function(notes, amount) return mo.add_octave(notes, { by = -12 * (amount or 1) }) end,
   true
 )
-op("gzx", "Remove overlapping notes of a pitch", ALL, function(notes) return mo.remove_overlaps(notes) end)
+op("gzx", "Remove overlapping notes of a pitch", ALL, function(notes) return plays.remove_overlaps(notes) end)
 
 -- Key and scale -----------------------------------------------------------------------
 
@@ -470,7 +498,7 @@ paw.command("musicops.apply", function(ctx)
     if name == "transpose_scale" then return mo.transpose_scale(notes, ctx.args[2] or opts.by, opts.key) end
     if name == "snap_scale" then return mo.snap_scale(notes, opts.key, opts) end
     if name == "mirror" and opts.key == true then opts.key = scale.current() end
-    return mo[name](notes, opts)
+    return (plays[name] or moves[name] or mo[name])(notes, opts)
   end)
 end, { desc = "Apply a musicops function to the clip being edited: `musicops.apply humanize seed=3`" })
 

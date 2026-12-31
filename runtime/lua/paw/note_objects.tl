@@ -14,8 +14,12 @@ local api = require("paw.api")
 local type edit = require("paw.edit")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
+local written = require("paw.written")
 
 local EPS = 1e-9
+
+--- Two notes that are written together start less than this apart (beats).
+local NEAR = 0.25
 
 --- A note of the roll: its start in the roll's beats, its id and the id of
 --- its clip (`paw.roll_clips.notes` gives these).
@@ -43,17 +47,42 @@ local function finish(n: Note): number
   return n.start + n.length
 end
 
+--- Where the note starts and ends on the page (`paw.written.stands`).
+local function stands(n: Note): number, number
+  return written.stands(n as types.Note)
+end
+
+--- Whether two notes start together: as they play, or as they are written.
+function M.together(a: Note, b: Note): boolean
+  local apart = math.abs(a.start - b.start)
+  return apart < EPS or apart < NEAR and math.abs(written.place(a as types.Note) - written.place(b as types.Note)) < EPS
+end
+
+--- Whether the rest from the end of `last` to `n` is longer than `rest`.
+local function rests(last: Note, n: Note, rest: number): boolean
+  local gap = n.start - finish(last)
+  if math.abs(gap - rest) < NEAR then
+    local _, ends = stands(last)
+    gap = stands(n) - ends
+  end
+  return gap > rest + EPS
+end
+
 --- The phrases of `notes`: a rest longer than `rest` beats ends one.
 function M.phrases(notes: {Note}, rest: number): {Phrase}
   local out: {Phrase} = {}
   local current: Phrase
+  local last: Note
   for _, n in ipairs(notes) do
-    if not current or n.start - current.finish > rest + EPS then
+    if not current or rests(last, n, rest) then
       current = {start = n.start, finish = finish(n), notes = {}}
       out[#out + 1] = current
+      last = n
     end
     current.notes[#current.notes + 1] = n
-    current.finish = math.max(current.finish, finish(n))
+    if finish(n) > current.finish then
+      current.finish, last = finish(n), n
+    end
   end
   return out
 end
@@ -71,11 +100,11 @@ function M.phrase_at(list: {Phrase}, beat: number): integer
   end
 end
 
---- The notes that start at `start`.
-function M.onset(notes: {Note}, start: number): {Note}
+--- The notes that start with the note `at`.
+function M.onset(notes: {Note}, at: Note): {Note}
   local out: {Note} = {}
   for _, n in ipairs(notes) do
-    if math.abs(n.start - start) < EPS then
+    if M.together(n, at) then
       out[#out + 1] = n
     end
   end
@@ -98,22 +127,24 @@ end
 --- sound at `beat`. The chords after it are the next places where two or
 --- more notes start together.
 function M.chords(notes: {Note}, at: Note, beat: number, count: integer): {Note}
-  local out = at and M.onset(notes, at.start) or M.sounding(notes, beat)
+  local out = at and M.onset(notes, at) or M.sounding(notes, beat)
   if #out == 0 then
     return out
   end
   local last = -math.huge
+  local inside: {Note: boolean} = {}
   for _, n in ipairs(out) do
     last = math.max(last, n.start)
+    inside[n] = true
   end
   local more = (count or 1) - 1
   local i = 1
   while more > 0 and i <= #notes do
     local n = notes[i]
-    if n.start > last + EPS then
+    if n.start > last + EPS and not inside[n] then
       -- The notes are in the order they start: those of one start follow.
       local j = i
-      while j < #notes and math.abs(notes[j + 1].start - n.start) < EPS do
+      while j < #notes and M.together(notes[j + 1], n) do
         j = j + 1
       end
       if j > i then
@@ -122,7 +153,7 @@ function M.chords(notes: {Note}, at: Note, beat: number, count: integer): {Note}
         end
         more = more - 1
       end
-      last = n.start
+      last = notes[j].start
       i = j + 1
     else
       i = i + 1
@@ -167,7 +198,7 @@ function M.doublings(notes: {Note}, voice: {Note}): {Note}
     local yes = inside[n]
     if not yes then
       for _, v in ipairs(voice) do
-        if math.abs(v.start - n.start) < EPS and v.pitch % 12 == n.pitch % 12 then
+        if v.pitch % 12 == n.pitch % 12 and M.together(v, n) then
           yes = true
           break
         end

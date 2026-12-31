@@ -141,6 +141,7 @@ local type VcaModule = require("paw.vca")
 local type ViewModule = require("paw.view")
 local type VzoomModule = require("paw.vzoom")
 local type WorkspaceModule = require("paw.workspace")
+local type WrittenModule = require("paw.written")
 local type XmlModule = require("paw.xml")
 local type ZipModule = require("paw.zip")
 
@@ -330,6 +331,7 @@ global record paw
    wait: function(ms: number)
    win: LayoutModule.Wins
    workspace: WorkspaceModule
+   written: WrittenModule
    xml: XmlModule
    zip: ZipModule
 end

@@ -33,7 +33,7 @@ pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, Pro
 #[cfg(test)]
 pub(crate) use document::PartChange;
 pub(crate) use document::{NestOpts, PartOpts, UndoTreeView};
-pub(crate) use document::{CORE_CLIPS, CORE_STREAMS, Change, ClipKind, CoreClip, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes, search, snap};
+pub(crate) use document::{CORE_CLIPS, CORE_STREAMS, Change, ClipKind, CoreClip, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes, search, snap, written};
 use document::{finite, new_history, sorted};
 mod editing;
 mod device_host;
@@ -46,7 +46,7 @@ mod roll_context;
 mod roll_notes;
 mod roll_stack;
 pub(crate) use roll_stack::{Plays, PlaysAsk, StackLook, bends};
-pub(crate) use roll_notes::{Chosen, ChosenNotes, Edited, Held, NoteAt, NoteRegion, NoteShape, NoteSpot, NoteValue, RollClip, RollPasteSpot, VoiceNote, voice};
+pub(crate) use roll_notes::{Chosen, ChosenNotes, Edited, Held, Lines, NoteAt, NoteRegion, NoteShape, NoteSpot, NoteValue, RollClip, RollPasteSpot, VoiceNote, inside_each, voice};
 pub(crate) use roll_context::{ContextAsk, RollContext};
 pub(crate) mod harmony;
 pub(crate) use played::{Played, Trace};

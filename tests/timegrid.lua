@@ -236,6 +236,23 @@ test("timegrid: lines start again at each bar, and a long run of steps does not 
   eq(swung:lines(0, TPQ * 2), { 0, TPQ / 2 + TPQ / 10, TPQ, TPQ * 3 / 2 + TPQ / 10 }, "1/8 at 60 % swing")
 end)
 
+test("timegrid: line k of a grid that swings is line k of the straight grid, and no other tick changes", function()
+  for _, setting in ipairs({ "1/16", "1/8", "1/7", "1/4" }) do
+    local g = timegrid.new({ setting = setting, swing = 60, meter = CHANGES })
+    local even = timegrid.new({ setting = setting, meter = CHANGES })
+    local lines, page, moved = g:lines(0, 6 * BAR), even:lines(0, 6 * BAR), 0
+    eq(#lines, #page, setting .. ": as many lines")
+    for k, t in ipairs(lines) do
+      eq({ g:straight(t), g:swung(page[k]) }, { page[k], t }, setting .. ", line " .. k)
+      eq(paw.api.note_stands({}, t / TPQ, 1, timegrid.native(g), 0), t / TPQ, "a note with no written place stays")
+      moved = moved + (t == page[k] and 0 or 1)
+    end
+    eq(moved > 8, true, setting .. " swings")
+    eq({ g:swung(page[2] + 9), g:straight(lines[2] + 9) }, { page[2] + 9, lines[2] + 9 }, setting .. ", beside a line")
+    eq(g:even():lines(0, 2 * BAR), even:lines(0, 2 * BAR), setting .. ", even")
+  end
+end)
+
 test("timegrid: a fixed grid that doubles divides each bar of the meter map, else it is the bar lines", function()
   local three = { { tick = 0, num = 4, den = 4 }, { tick = BAR, num = 3, den = 4 } }
   local first_three = { { tick = 0, num = 3, den = 4 }, { tick = 3 * TPQ, num = 4, den = 4 } }

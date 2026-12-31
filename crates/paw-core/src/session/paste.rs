@@ -43,6 +43,8 @@ pub(crate) struct LastPaste {
     pub on: PastedOn,
     pub beat: f64,
     pub finish: f64,
+    /// Where `finish` is on the page, if it is there.
+    pub page: Option<f64>,
     pub edits: u64,
 }
 
@@ -189,7 +191,7 @@ impl Session {
         };
         let mut said = vec![said];
         said.extend(skipped.into_iter().map(|part| Notice::warn(skipped_words(&self.doc.project, part))));
-        let last = LastPaste { on: PastedOn::Row(row), beat: start, finish: at, edits: self.doc.changes() };
+        let last = LastPaste { on: PastedOn::Row(row), beat: start, finish: at, page: None, edits: self.doc.changes() };
         Ok(Pasted { said, moved: Some(PasteMove::Beat(start)), last: Some(last) })
     }
 

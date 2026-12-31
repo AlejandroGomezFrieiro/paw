@@ -17,6 +17,7 @@ use paw_types::stream::{Converter, LIVE_CONVERTERS, Prop, Props, StreamType, liv
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::written::WrittenFields;
 use crate::model::graph::ClipStreams;
 use crate::model::kinds::{
     ClipFamily, Family, KindId, Kinds, MetaFamily, Owner, PartFamily, ProducerFamily, StreamFamily, TemplateFamily, Version,
@@ -138,6 +139,9 @@ pub(crate) struct DataSpec {
     version: Version,
     #[serde(default)]
     schema: Option<DataSchema>,
+    /// Where its data on a note holds the written time of the note.
+    #[serde(default)]
+    written: Option<WrittenFields>,
     /// Where the data of a `meta` key holds times.
     #[serde(default)]
     times: Option<KeyTimes>,
@@ -574,6 +578,12 @@ impl KindBook {
                 Ok(())
             }
         }
+    }
+
+    /// The keys of `note.meta` that hold the written time of a note, each with
+    /// the names of its fields.
+    pub(super) fn written_keys(&self) -> impl Iterator<Item = (&str, &WrittenFields)> {
+        self.metas.iter().filter_map(|(key, spec)| Some((key.as_str(), spec.written.as_ref()?)))
     }
 
     /// The clip kind `kind`, when a clip of it is made with data: an

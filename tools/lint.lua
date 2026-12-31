@@ -41,6 +41,7 @@ M.RULES = {
   "xdg",
   "testhelpers",
   "internal",
+  "notetime",
   "signs",
 }
 

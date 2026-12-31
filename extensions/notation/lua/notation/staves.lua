@@ -288,9 +288,9 @@ function S.split(F, region)
     -- A condensed staff: the player under the cursor's, or both where
     -- they play the same (`a2`) or the region takes the staff whole.
     local players = { k == F.unit and F.player or 1 }
-    if u.condensed and (top ~= bottom or region.kind == "line" or S.a2(F.layout, u, region.c0, region.c1)) then
-      players = { 3 - players[1], players[1] }
-    end
+    local both = u.condensed and (top ~= bottom or region.kind == "line" or S.a2(F.layout, u, region.c0, region.c1))
+      or false
+    if both then players = { 3 - players[1], players[1] } end
     -- Each player's clips the stretch reaches; in a gap, the clip before.
     local clips = {}
     for _, p in ipairs(players) do
@@ -309,6 +309,7 @@ function S.split(F, region)
     local part = {
       unit = k,
       clips = clips,
+      both = both,
       region = util.merge(
         region,
         { r0 = low, r1 = high, kind = top ~= bottom and region.kind ~= "line" and "block" or region.kind, unit = false }
@@ -335,6 +336,17 @@ function S.a2(layout, u, from, to)
     end
   end
   return any
+end
+
+--- Run `fn()` where each edit is for the open clip alone, when `apart`: the
+--- caller runs it on the clip of each player of the staff.
+local function alone(apart, fn)
+  local mirroring = view.mirroring
+  view.mirroring = mirroring or apart
+  local ok, result = pcall(fn)
+  view.mirroring = mirroring
+  if not ok then error(result, 0) end
+  return result
 end
 
 --- Run `fn()` with another clip open, the cursor at the same place of the
@@ -368,19 +380,21 @@ function S.operate(fn, region, ctx)
   local O = require("notation.objects")
   local result
   for _, part in ipairs(S.split(F, region)) do
-    for _, id in ipairs(part.clips) do
-      local r = into_clip(F, part.region, id)
-      if id == view.clip_id then
-        result = fn(r, ctx)
-      else
-        r.score = nil
-        local found = O.visual
-        O.visual = nil
-        local ok, err = pcall(S.within, id, function() fn(r, ctx) end)
-        O.visual = found
-        if not ok then error(err, 0) end
+    alone(part.both, function()
+      for _, id in ipairs(part.clips) do
+        local r = into_clip(F, part.region, id)
+        if id == view.clip_id then
+          result = fn(r, ctx)
+        else
+          r.score = nil
+          local found = O.visual
+          O.visual = nil
+          local ok, err = pcall(S.within, id, function() fn(r, ctx) end)
+          O.visual = found
+          if not ok then error(err, 0) end
+        end
       end
-    end
+    end)
   end
   return result
 end
@@ -572,13 +586,10 @@ function S.each_player(fn)
   local u = S.condensed_unit()
   if not u then return fn() end
   local other = S.clip_at(u, 3 - view:frame().player, S.song())
-  view.mirroring = true
-  local ok, err = pcall(function()
+  alone(true, function()
     S.within(other, fn)
     fn()
   end)
-  view.mirroring = nil
-  if not ok then error(err, 0) end
 end
 
 -- Showing a score -------------------------------------------------------------------------------
@@ -834,16 +845,18 @@ A.selection = function(region, r)
 end
 
 A.each_clip = function(range, run)
-  local mine
-  for _, id in ipairs(range.clips) do
-    local one = util.merge(range, { clips = { id } })
-    if id == view.clip_id then
-      mine = one
-    else
-      S.within(id, function() run(one) end)
+  return alone(#range.clips > 1, function()
+    local mine
+    for _, id in ipairs(range.clips) do
+      local one = util.merge(range, { clips = { id } })
+      if id == view.clip_id then
+        mine = one
+      else
+        S.within(id, function() run(one) end)
+      end
     end
-  end
-  if mine then return run(mine) end
+    return mine and run(mine)
+  end)
 end
 
 -- Keys ---------------------------------------------------------------------------------------------
