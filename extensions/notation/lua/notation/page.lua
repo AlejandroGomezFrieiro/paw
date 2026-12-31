@@ -157,15 +157,31 @@ local function asked_size(look) return look.staff_size == "auto" and style.STAND
 --- The pages of a layout with the largest staff that makes each system fit
 --- on its page, one size for the whole score, from the size that the style
 --- asks for down in steps of `STEP`. `paper` is the style's, if not given.
---- The size is `geometry.staff_mm` of the result.
+--- A smaller staff breaks the lines at other bars, so the size that a tall
+--- system asks for can be too small: then the sizes between it and the last
+--- one that was too large are tried by halves. The size is
+--- `geometry.staff_mm` of the result.
 function P.fitted(layout, paper, pause)
   local mm = asked_size(look_of(layout))
   local cache = ink_cache(look_of(layout))
-  while true do
-    local eng, full = lay(layout, mm, paper, cache, pause)
-    if eng then return eng end
+  local function on_step(size) return floor(size / P.STEP + 0.5) * P.STEP end
+  local large
+  local eng, full = lay(layout, mm, paper, cache, pause)
+  while not eng do
+    large = mm
     mm = max(P.LEAST, min(mm - P.STEP, floor(mm / full / P.STEP) * P.STEP))
+    eng, full = lay(layout, mm, paper, cache, pause)
   end
+  while large and large - mm > 1.5 * P.STEP do
+    local middle = on_step((large + mm) / 2)
+    local better = lay(layout, middle, paper, cache, pause)
+    if better then
+      eng, mm = better, middle
+    else
+      large = middle
+    end
+  end
+  return eng
 end
 
 --- The pages kept: of which `layout` (and its `key`), the result `eng`,

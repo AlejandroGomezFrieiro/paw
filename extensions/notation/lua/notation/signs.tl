@@ -818,6 +818,8 @@ signs.rows(
       mark = "line",
       page = {
         at = "line",
+        over_bar = true,
+        order = 35,
         glyph = "keyboardPedalPed",
         stop = "keyboardPedalUp",
         stroke = "none",
@@ -846,7 +848,15 @@ signs.rows(
       words = {"ped line", "pedal line"},
       says = "sustain pedal, drawn as a bracket",
       mark = "line",
-      page = {at = "line", glyph = "keyboardPedalPed", stroke = "solid", hook = true, side = "below"},
+      page = {
+        at = "line",
+        glyph = "keyboardPedalPed",
+        stroke = "solid",
+        hook = true,
+        over_bar = true,
+        order = 35,
+        side = "below",
+      },
       cell = {sign = "Ped.", ascii = "Ped.", fill = "─", stop = "┘", ascii_fill = "-", ascii_stop = "'"},
       xml = {
         parent = "direction",
@@ -869,7 +879,7 @@ signs.rows(
       words = {"ped bracket", "pedal bracket"},
       says = "sustain pedal, drawn as a bracket with no word",
       mark = "line",
-      page = {at = "line", stroke = "solid", hook = true, side = "below"},
+      page = {at = "line", stroke = "solid", hook = true, over_bar = true, order = 35, side = "below"},
       cell = {sign = "└", ascii = "|", fill = "─", stop = "┘", ascii_fill = "_", ascii_stop = "|"},
       xml = {
         parent = "direction",

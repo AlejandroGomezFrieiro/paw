@@ -909,10 +909,15 @@ local function repeat_width(st) return st.thick + st.bar_gap + st.bar + st.dot_g
 --- How close the springs between notes go before a line has one bar less.
 local SQUEEZE = 0.85
 
+--- From a barline to a dynamic, in staff spaces.
+local BARLINE_GAP = 0.3
+
 --- The signs of a measure that share a line, for each line of each staff:
 --- they never move apart up or down, so the notes under them do. The line
---- is of a kind of mark that says how far `apart` two of them stand.
-local function signs_in_line(st, m)
+--- is of a kind of mark that says how far `apart` two of them stand. A wide
+--- one at the start of the bar, whose first column is `lead` from the
+--- barline, goes to the right of the middle of its head.
+local function signs_in_line(st, m, lead)
   local rows
   for _, mk in ipairs(m.marks or {}) do
     local spec = skyline.kinds[mk.kind]
@@ -926,7 +931,10 @@ local function signs_in_line(st, m)
       local out, apart = ink(), spec.apart(st.look) * st.sp / 2
       spec.ink(out, st, setmetatable({ x = 0 }, { __index = mk }))
       local left, _, right = skyline.bounds(out.shape)
-      if left then table.insert(rows[key], { start = mk.at, left = apart - left, right = right + apart }) end
+      if left then
+        local over = mk.at < m.start + EPS and max(0, apart + BARLINE_GAP * st.sp - left - lead) or 0
+        table.insert(rows[key], { start = mk.at, left = apart - left - over, right = right + apart + over })
+      end
     end
   end
   return rows
@@ -974,14 +982,15 @@ local function spaced(m, st, spread, before, shown)
   local signs = E.change_signs(st, m, before).width
   local start = signs
     + (m.repeat_start and repeat_width(st) + (look.repeat_distance - look.bar_start) * s + 0.65 * s or 0)
+  local lead = look.bar_start * s + start
   local stop = m.repeat_end and repeat_width(st) or m.barline and 0.7 * s or 0
   local quarter, ratio = s * spread * look.note_spacing, look.note_spacing_ratio
   p.columns, p.signs = columns, signs
   p.springs = spacing.measure(m, {
-    lead = look.bar_start * s + start,
+    lead = lead,
     from = start,
     stop = stop,
-    lines = signs_in_line(st, m),
+    lines = signs_in_line(st, m, lead),
     spans = lines_in(st, m),
     gap = look.note_clearance * s,
     tail = look.bar_end * s + stop,
@@ -2440,11 +2449,14 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
   endings(st, layout, sys, add)
   lyric_items(st, layout, sys, where, add)
   local dynamics = {}
-  for _, placed in ipairs(sys.measures) do
+  for i, placed in ipairs(sys.measures) do
     for _, mk in ipairs(placed.m.marks or {}) do
       if mk.kind ~= "cresc" and mk.kind ~= "dim" and mk.kind ~= "line" then
         local item = setmetatable({}, { __index = mk })
         item.kind, item.at, item.staff = mk.kind, mk.at, mk.staff
+        if i > 1 and mk.kind == "dyn" and mk.at < placed.m.start + EPS then
+          item.x = max(x_on(st, sys, mk.at), placed.x + BARLINE_GAP * s + dynamic_reach(st, item))
+        end
         add(item)
         if mk.kind == "dyn" and item.x then dynamics[#dynamics + 1] = item end
       end
@@ -2464,10 +2476,15 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
     if mk.to > from + EPS and mk.at < to - EPS then
       local starts, ends = mk.at >= from - EPS, mk.to <= to + EPS
       local half = gwidth(st, "noteheadBlack") / 2
-      local x1 = ends and x_on(st, sys, mk.to) and x_on(st, sys, mk.to) - half - 0.4 * s
-        or ends and x_on(st, sys, mk.to, true)
+      local x1
+      if ends then
+        local beat, barline = x_on(st, sys, mk.to), x_on(st, sys, mk.to, true)
+        local before = beat and beat - half - 0.4 * s
+        x1 = before and (mk.sign.page.over_bar and before or min(before, barline)) or barline
+      end
       add({
         kind = "line",
+        order = mk.sign.page.order,
         at = mk.at,
         x = starts and x_on(st, sys, mk.at) - half or sys.signs + 0.5 * s,
         x1 = x1 or sys.width - 0.6 * s,
@@ -2681,7 +2698,8 @@ end
 
 --- The staves of a system as far apart as their skylines need. When the
 --- system is taller than `room`, they move together, each gap by the same
---- share of the way to the `tight` distances, until the system fits.
+--- share of the way to the `tight` distances, until the system fits. Each
+--- staff goes to a whole pixel, which can take one more for each.
 local function stack(st, layout, sys, room)
   local s, staves, tab, look = st.sp, #layout.staves, layout.tab, st.look
   local staff_h, reach = 4 * s, sys.width + 4 * s
@@ -2704,7 +2722,7 @@ local function stack(st, layout, sys, room)
     ) + (begins[k2] or 0)
     gaps[k2], height = gap, height + gap
   end
-  if room and height > room and staves > 1 then
+  if room and height + staves > room and staves > 1 then
     local spare = {}
     local most = 0
     for k2 = 2, staves do

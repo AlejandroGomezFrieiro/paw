@@ -338,6 +338,126 @@ test("signs: the page puts a dynamic below the middle of its head, and none touc
   eq(screen:find("pppppp ffffff sffz p", 1, true) ~= nil, true, "a space between them in cells\n" .. screen)
 end)
 
+--- Each row: the keys on each of the first four sixteenths, what the page calls the
+--- sign, and whether it stands beside the heads, clear of them too.
+for _, row in ipairs({
+  { "\\abreath<CR>", "breath", true },
+  { "\\acaesura<CR>", "caesura", true },
+  { "\\adoit<CR>", "doit", true },
+  { "\\dffff<CR>", "dyn" },
+  { "v\\Ltr~<CR>", "line" },
+  { "v\\Lped<CR>", "line" },
+  { "\\Lgliss<CR>", "line", true },
+}) do
+  test("signs: the notes of a line make room for each of four signs in a row: " .. row[1], function()
+    local notes = {}
+    for i = 0, 15 do
+      notes[i + 1] = T.note(72 + i % 5, i / 4, 0.25)
+    end
+    local view = song(notes, 4)
+    for i = 0, 3 do
+      view:set(nil, i / 4)
+      type_keys({ row[1] })
+    end
+    local drawn, space = drawing(view)
+    local boxes = drawn[row[2]] or {}
+    eq(#boxes, 4, "the signs on the page")
+    for i, box in ipairs(boxes) do
+      eq(box[3] - box[1] > 0.4 * space, true, "sign " .. i .. " has a width")
+      if i > 1 then eq(box[1] > boxes[i - 1][3], true, "sign " .. i .. " is clear of the one before") end
+      if row[3] then
+        eq(box[1] > drawn.heads[i].x + 0.5 * space, true, "sign " .. i .. " is right of its head")
+        eq(box[3] < drawn.heads[i + 1].x - 0.5 * space, true, "sign " .. i .. " is left of the next head")
+      end
+    end
+  end)
+end
+
+test("signs: a barline goes through no dynamic and no octave line, and a pedal goes over it to the beat", function()
+  local view = song(line(72, 74, 76, 77, 79, 77, 76, 74), 8)
+  type_keys({ "4l\\dffffff<CR>", "0v3l\\L8va<CR>", "0v3l\\Lped<CR>" })
+  local drawn = drawing(view)
+  local bar = view.gui.engraved.systems[1].measures[2].x
+  local ends = { drawn.line[1][3], drawn.line[2][3] }
+  table.sort(ends)
+  eq(drawn.dyn[1][1] > bar, true, "a wide dynamic on the first beat is right of the barline")
+  eq({ ends[1] < bar, ends[2] > bar }, { true, true }, "8va ends before the barline, the pedal after it")
+end)
+
+test("signs: the letters and the size of a sign are those of the style", function()
+  local view = song({ T.note(72, 0, 4), T.note(84, 4, 4) }, 8)
+  type_keys({ "\\Lgliss<CR>", "\\af3<CR>" })
+  local function drawn()
+    drawing(view)
+    local out = {}
+    for _, item in ipairs(view.gui.engraved.systems[1].marks) do
+      if item.kind ~= "number" then out[item.kind] = api.json_encode(item.ink.ops) end
+    end
+    return out
+  end
+  local before = drawn()
+  for _, row in ipairs({
+    { "finger-size=3", "sign", "line" },
+    { "glissando-letters=bold", "line", "sign" },
+    { "glissando-size=3", "line", "sign" },
+  }) do
+    keys(":score.style " .. row[1] .. "<CR>")
+    T.settle()
+    local now = drawn()
+    eq({ now[row[2]] ~= before[row[2]], now[row[3]] == before[row[3]] }, { true, true }, row[1])
+    before = now
+  end
+end)
+
+test("signs: a key on a sign shows on the page at once, and only its own line is engraved again", function()
+  local notes = {}
+  for i = 0, 63 do
+    notes[i + 1] = T.note(65 + i % 8, i, 1)
+  end
+  local view = song(notes, 64)
+  --- What is drawn of each line in its own frame, and how many bars were engraved.
+  local function lines()
+    paw.canvas.paint("notation", 1000, 1400, { cell = { w = 7.8, h = 17 } })
+    local out = {}
+    for i, sys in ipairs(view.gui.engraved.systems) do
+      local all = {}
+      for _, item in ipairs(sys.marks) do
+        all[#all + 1] = { item.kind, item.dy, item.ink.ops }
+      end
+      for _, placed in ipairs(sys.measures) do
+        all[#all + 1] = { placed.x, placed.inks[1].ops }
+      end
+      out[i] = api.json_encode(all)
+    end
+    return out, view.gui.measures.count, #view.gui.engraved.systems[2].measures
+  end
+  local before, made, bars = lines()
+  eq(#before > 2, true, "a page of several lines")
+  view:set(nil, view.gui.engraved.systems[2].measures[1].m.start)
+  for _, typed in ipairs({
+    "\\abreath<CR>",
+    "]a}",
+    "x",
+    "u",
+    "]ax",
+    "\\dfff<CR>",
+    "\\L8va<CR>",
+    "u",
+    "\\af3<CR>",
+    "]a+",
+    "\\Lgliss<CR>",
+    "\\tAllegro<CR>",
+  }) do
+    type_keys({ typed })
+    local now, count = lines()
+    for i in ipairs(before) do
+      eq(now[i] ~= before[i], i == 2, "line " .. i .. " is another one after " .. typed)
+    end
+    eq(count - made <= bars, true, count - made .. " bars engraved for " .. typed)
+    before, made = now, count
+  end
+end)
+
 --- How many times a sign is in the notes and the marks that a clip keeps, on the
 --- chords and rests of the layout, and on the page.
 local function times(view, clip, name)

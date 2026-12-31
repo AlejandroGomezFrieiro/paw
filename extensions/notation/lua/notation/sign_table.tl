@@ -115,8 +115,13 @@ local record Page
   stroke: Stroke
   --- A line ends with a hook to its staff.
   hook: boolean
+  --- A line that ends at the first beat of a bar goes over the barline to it.
+  --- Without this, it ends before the barline.
+  over_bar: boolean
   side: Side
   --- The place from the staff among the signs of one chord, the nearest first.
+  --- Of a line, the place among all that is written outside a staff
+  --- (`ORDER` of `notation.skyline`): 18 without this, next to the notes.
   order: number
   --- The sign is drawn at the last of the notes that a tie joins.
   late: boolean
