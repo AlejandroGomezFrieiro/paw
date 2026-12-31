@@ -2,7 +2,8 @@
 //! music fonts (Leland, Bravura, Petaluma, all under the SIL Open Font
 //! License, licences beside them in `fonts/`) with their metadata, Edwin
 //! for the text of printed music (the same license), and the window's own
-//! Inter and JetBrains Mono for the other text.
+//! Inter, JetBrains Mono and its kana (Noto Sans CJK JP cut down) for
+//! the other text.
 //!
 //! The music fonts, their metadata and Edwin are MuseScore's copies (tag
 //! v4.4.4, `fonts/<name>/`); the metadata is cut down to what engraving reads
@@ -33,9 +34,10 @@ pub enum Font {
     SerifBold,
     SerifItalic,
     SerifBoldItalic,
+    Kana,
 }
 
-const DATA: [&[u8]; 11] = [
+const DATA: [&[u8]; 12] = [
     include_bytes!("../fonts/Leland.otf"),
     include_bytes!("../fonts/Bravura.otf"),
     include_bytes!("../fonts/Petaluma.otf"),
@@ -47,6 +49,7 @@ const DATA: [&[u8]; 11] = [
     include_bytes!("../fonts/Edwin-Bold.otf"),
     include_bytes!("../fonts/Edwin-Italic.otf"),
     include_bytes!("../fonts/Edwin-BdIta.otf"),
+    include_bytes!("../fonts/NotoSansJP-Kana.otf"),
 ];
 
 const METADATA: [&str; 3] = [
@@ -89,16 +92,38 @@ impl Font {
         }
     }
 
-    /// The glyph of a character and the font that has it: a character that
-    /// a serif font does not have comes from the sans font of its weight.
-    pub fn glyph(self, c: char) -> Option<(Font, GlyphId)> {
-        let other = match self {
-            Font::Serif | Font::SerifItalic => Some(Font::Sans),
-            Font::SerifBold | Font::SerifBoldItalic => Some(Font::SansBold),
-            _ => None,
+    /// The fonts that a character is looked for in, the font itself first:
+    /// the sans font of the same weight, then the mono one (it has symbols
+    /// that the sans font has not), then the kana.
+    fn chain(self) -> impl Iterator<Item = Font> {
+        let (sans, mono) = match self {
+            Font::SansBold | Font::MonoBold | Font::SerifBold | Font::SerifBoldItalic => (Font::SansBold, Font::MonoBold),
+            _ => (Font::Sans, Font::Mono),
         };
-        let of = |font: Font| font.face().glyph_index(c).map(|glyph| (font, glyph));
-        of(self).or_else(|| other.and_then(of))
+        [self, sans, mono, Font::Kana].into_iter()
+    }
+
+    fn find(self, c: char) -> Option<(Font, GlyphId)> {
+        self.chain().find_map(|font| font.face().glyph_index(c).map(|glyph| (font, glyph)))
+    }
+
+    /// The glyph of a character and the font that has it. A character that
+    /// no font has gets the empty box of the sans font, and one with no
+    /// width (a joiner, a combining mark) gets nothing.
+    pub fn glyph(self, c: char) -> Option<(Font, GlyphId)> {
+        self.find(c).or_else(|| has_width(c).then_some((Font::Sans, GlyphId(0))))
+    }
+
+    /// The characters of a text that no font has, each one once: a drawing
+    /// has empty boxes in their places.
+    pub fn missing(self, text: &str) -> String {
+        let mut out = String::new();
+        for c in text.chars() {
+            if has_width(c) && self.find(c).is_none() && !out.contains(c) {
+                out.push(c);
+            }
+        }
+        out
     }
 
     /// How far italic text of the font leans, in ems for each em of height:
@@ -156,6 +181,10 @@ impl Font {
         (f32::from(face.ascender()) - f32::from(face.descender()) + f32::from(face.line_gap()))
             / f32::from(face.units_per_em())
     }
+}
+
+fn has_width(c: char) -> bool {
+    paw_scene::cells::text_width(c.encode_utf8(&mut [0; 4])) > 0
 }
 
 struct Outline {
@@ -273,6 +302,20 @@ mod tests {
         assert!(meta["engravingDefaults"]["staffLineThickness"].as_f64().unwrap() > 0.05);
         assert!(smufl(Some("bravura")).is_some() && smufl(Some("petaluma")).is_some());
         assert!(smufl(Some("Comic Sans")).is_none());
+    }
+
+    #[test]
+    fn a_character_comes_from_the_first_font_that_has_it_and_else_is_a_box() {
+        for (c, font) in [('A', Font::SerifBold), ('▸', Font::MonoBold), ('さ', Font::Kana), ('ー', Font::Kana)] {
+            let (found, glyph) = Font::SerifBold.glyph(c).expect("a glyph");
+            assert_eq!(found, font, "{c}");
+            assert!(font.outline(glyph).is_some(), "{c} is drawn");
+        }
+        let (font, glyph) = Font::Serif.glyph('桜').expect("a box");
+        assert_eq!((font, glyph), (Font::Sans, GlyphId(0)));
+        assert!(font.outline(glyph).is_some() && font.advance(glyph) > 0.2, "a box that is seen");
+        assert!(Font::Serif.glyph('\u{200d}').is_none(), "a joiner has no box");
+        assert_eq!(Font::Serif.missing("さくら 桜, 桜 한 é\u{301}"), "桜한");
     }
 
     #[test]

@@ -260,6 +260,14 @@ fn style_of(shared: &Shared, value: &LuaValue) -> mlua::Result<Style> {
     }
 }
 
+/// The font of a drawing's text, from the name of its face (sans without).
+fn font_of(face: Option<&LuaText>, bold: Option<bool>, italic: Option<bool>) -> mlua::Result<paw_raster::Font> {
+    let name = face.map(LuaText::to_str).transpose()?.unwrap_or_default();
+    let face = paw_raster::TextFace::find(name)
+        .ok_or_else(|| mlua::Error::runtime(format!("no face `{name}`: sans, serif or mono")))?;
+    Ok(paw_raster::Font::text(face, bold.unwrap_or(false), italic.unwrap_or(false)))
+}
+
 /// The text of a row of cells: the grapheme of each cell.
 fn row_text(row: &[grid::Cell]) -> String {
     let mut text = String::with_capacity(row.len());
@@ -711,16 +719,20 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 None => Ok(LuaValue::Nil),
             }
         }
-        /// How wide a line of text is in a drawing, for each pixel of its
-        /// size. `face` is `"sans"` (the default), `"serif"` or `"mono"`.
-        /// @return number
+        /// How wide a line of text is in a drawing, and how far its baseline
+        /// is below its top, for each pixel of its size. `face` is `"sans"`
+        /// (the default), `"serif"` or `"mono"`.
+        /// @return number, number
         fn canvas_text_width(_, _sh, (text, face, bold, italic) => (LuaText, Option<LuaText>, Option<bool>, Option<bool>)) {
-            let name = face.as_ref().map(LuaText::to_str).transpose()?.unwrap_or_default();
-            let Some(face) = paw_raster::TextFace::find(name) else {
-                return Err(mlua::Error::runtime(format!("no face `{name}`: sans, serif or mono")));
-            };
-            let font = paw_raster::Font::text(face, bold.unwrap_or(false), italic.unwrap_or(false));
-            Ok(paw_raster::measure(font, text.to_str()?, 1.0))
+            let font = font_of(face.as_ref(), bold, italic)?;
+            Ok((paw_raster::measure(font, text.to_str()?, 1.0), font.ascent()))
+        }
+        /// The characters of a text that a drawing cannot show, each one
+        /// once: no font of paw has them, so they are drawn as empty boxes.
+        /// `face` is as for `canvas_text_width`.
+        /// @return string
+        fn canvas_text_missing(_, _sh, (text, face) => (LuaText, Option<LuaText>)) {
+            Ok(font_of(face.as_ref(), None, None)?.missing(text.to_str()?))
         }
         /// Write drawings (the operations of `paw.canvas.paint`) to a file:
         /// `format` "pdf" (one page for each drawing), "svg" or "png" (the first).

@@ -212,7 +212,8 @@ end
 | `paw.canvas.glyph_outline(font, codepoint)` | The outline of a glyph as a path, for a frontend that cannot draw the glyphs of a music font. |
 | `paw.api.smufl(font)` | The metadata of a SMuFL font: engraving defaults, glyph boxes and anchors, glyph names. |
 | `paw.api.canvas_export(path, format, pages)` | Writes drawings to a file. `"pdf"` writes a page for each `{ ops, width, height }`. `"svg"` and `"png"` write the first page. Glyphs and text are outlines. |
-| `paw.api.canvas_text_width(text, face, bold, italic)` | The width of a line of text in a drawing for each pixel of its size, so a text of size 14 is 14 times as wide. |
+| `paw.api.canvas_text_width(text, face, bold, italic)` | Two numbers for each pixel of the size of a line of text in a drawing: its width, and how far its baseline is below its top. A text of size 14 is 14 times as wide. |
+| `paw.api.canvas_text_missing(text, face)` | The characters of a text that no font of paw has, each one once. A drawing has an empty box for each of them. |
 | `paw.api.ui_view_snapshot(name, width, height)` | The cells of a view as rows of runs `{ x, w, text, fg, bg, attrs }`. |
 
 The kernel paints the view at the size of the pane or the window. The
