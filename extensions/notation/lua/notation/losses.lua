@@ -113,7 +113,7 @@ local RULES = {
   end,
   metronome = function(el)
     if #xml.children(el, "beat-unit") > 1 or xml.child(el, "metronome-note") then
-      return "metronomes with two note values (left out)"
+      return "metronomes with two note values"
     end
   end,
   ["measure-repeat"] = function(el)

@@ -164,12 +164,9 @@ test("signs: each row is typed, drawn in cells, undone, and read again from its 
     for _, stop in ipairs(sign.form == "span" and { false, true } or { false }) do
       for _, form in ipairs({ files.lily(shown, stop) }) do
         if form ~= "" then
+          form = form:gsub("%s+$", "")
           forms[#forms + 1] = form
-          eq(
-            source:find(form:gsub("%s+$", ""), 1, true) ~= nil,
-            true,
-            what .. "`" .. form .. "` in LilyPond\n" .. source
-          )
+          eq(source:find(form, 1, true) ~= nil, true, what .. "`" .. form .. "` in LilyPond\n" .. source)
         end
       end
     end

@@ -1022,7 +1022,7 @@ local LEFT_OUT = {
     direction("<metronome><metronome-note/></metronome>") .. direction(
       "<metronome><beat-unit>quarter</beat-unit><beat-unit>eighth</beat-unit></metronome>"
     ) .. N("C5", 4),
-    "2 metronomes with two note values (left out) in bar 2",
+    "2 metronomes with two note values in bar 2",
   },
   {
     direction("<dynamics><other-dynamics>dolce</other-dynamics></dynamics>") .. N("C5", 4),
