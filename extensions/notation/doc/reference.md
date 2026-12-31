@@ -372,7 +372,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `zs` | start a system at the cursor's bar; again, let the bar go where it fits |
 | `zj` | keep the cursor's bar on the system before; again, let it go where it fits |
 | `:notation.bars-per-system 4` | that many bars on every system; without a number, as they fit |
-| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part. In a score it also describes the staff |
+| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part. In a score it also describes the staff, and says when an edit is for both players of a staff (`a2`) |
 | `\n` | back to the window before |
 | `:q` `ZZ` `Ctrl-w c` | close the view |
 | `Esc` | stay: drop a count, an operator or a selection; with nothing to drop, stop a recording and keep the take |
@@ -614,8 +614,9 @@ loudness. `:notation.cresc` and `:notation.dim` put a hairpin over the
 selection or range, or to the end of the bar, and the hairpin ramps the
 velocities to the next dynamic.
 
-`:notation.slur` puts a slur over the selection. `:notation.text Allegro` writes text above the
-staff, and `:notation.repeat start` (`end`, `off`) puts a repeat sign at
+`:notation.slur` puts a slur over the selection. The slur goes from the first
+to the last note of its own voice there. `:notation.text Allegro` writes text above the
+staff (`off` takes it away), and `:notation.repeat start` (`end`, `off`) puts a repeat sign at
 the bar of the cursor.
 
 The slur, the text and the repeat sign are only written: the timeline of

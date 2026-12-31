@@ -216,14 +216,15 @@ command("notation.text", function(ctx)
   if not clip then return paw.notify("no clip open as notation", "warn") end
   local text = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
   local region = ranged(ctx)
-  marks.put(
-    clip,
-    { at = region and math.max(0, region.c0) or view.beat, kind = "text", value = text ~= "" and text or false }
-  )
+  marks.put(clip, {
+    at = region and math.max(0, region.c0) or view.beat,
+    kind = "text",
+    value = text ~= "" and text ~= "off" and text,
+  })
 end, {
   raw = true,
   range = true,
-  desc = "Text above the staff at the cursor (or the start of the range): `notation.text Allegro`; with nothing, takes it away",
+  desc = "Text above the staff at the cursor (or the start of the range): `notation.text Allegro`; with nothing or `off`, takes it away",
 })
 
 command("notation.repeat", function(ctx)
@@ -1383,14 +1384,16 @@ do
     if not sc then return end
     local sel = O.of_region(sc, region)
     local a, b = sel.from, sel.to
-    local items = O.items(sc, sel)
+    local items, sounds = O.items(sc, sel), false
     if #items > 0 then
       a, b = math.huge, -math.huge
       for _, it in ipairs(items) do
         a, b = math.min(a, it.s), math.max(b, it.e)
+        sounds = sounds or it.ev.kind == "chord"
       end
     end
     O.reach = nil
+    if not sounds then return paw.notify("no notes here for a slur", "warn") end
     local staff = sel.staff and D.staff_index(sc, sel.staff) or view:cursor_staff()
     local on = marks.slur(view:clip(), O.beat(sc, a), O.beat(sc, b) - 1e-3, staff, sel.voice or view:cursor_voice())
     paw.notify(on and "slurred: the notes played legato" or "slur taken away")

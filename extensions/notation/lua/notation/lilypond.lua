@@ -206,22 +206,22 @@ local function part_text(part, pi, first_part)
         end
         for _, voice in ipairs(own_first) do
           if voice.id == (mk.staff or sc.staves[1].id) then
-            local a, b, grace, leading
+            local starts, stops, leading = {}, {}, nil
             for _, x in ipairs(voice.seq) do
               if x.ev.kind == "chord" and x.ev.grace then
                 leading = leading or x
               elseif x.ev.kind == "chord" then
-                if not tied_in[x.ev.id] and x.s >= t and e and x.s <= e then
-                  if not a then
-                    a, grace = x, mk.grace and leading
-                  end
-                  b = x
+                if not tied_in[x.ev.id] then
+                  stops[#stops + 1] = { at = x.s, voice = voice.v, ev = x.ev, grace = leading and leading.ev }
+                  if leading or not mk.grace then starts[#starts + 1] = stops[#stops] end
                 end
                 leading = nil
               end
             end
-            if a and b and (a ~= b or grace or sign.page.at == "line") then
-              local start = (grace or a).ev.id
+            local alone = mk.grace or sign.page.at == "line"
+            local a, b = signs.ends(starts, stops, t, e or t - 1, voice.v, alone)
+            if a then
+              local start = (mk.grace and a.grace or a.ev).id
               local shown = signs.mark(mk)
               local before, after, later = sign_files.lily(shown)
               local _, stop, after_all = sign_files.lily(shown, true)

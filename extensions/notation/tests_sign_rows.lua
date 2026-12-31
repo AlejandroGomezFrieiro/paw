@@ -719,6 +719,93 @@ test("signs: a slur is on the side of its voice, and ends at the head of its voi
   end
 end)
 
+test("signs: a span has both ends in its own voice when the voices have different rhythms", function()
+  T.start()
+  T.extension("notation")
+  local musicxml, lilypond = require("notation.musicxml"), require("notation.lilypond")
+  for slow = 1, 2 do
+    for _, case in ipairs({
+      { "g(ib", 0, 2, 3 },
+      { ":1,2notation.slur<CR>", 0, 6, 7 },
+      { ":2notation.line gliss<CR>", 4, 6, 7 },
+    }) do
+      local notes = {}
+      for beat = 0, 7 do
+        notes[#notes + 1] = with(T.note(slow == 1 and 64 or 77, beat, 1), { voice = 3 - slow })
+        if beat % 2 == 0 then notes[#notes + 1] = with(T.note(slow == 1 and 77 or 64, beat, 2), { voice = slow }) end
+      end
+      for voice = 1, 2 do
+        local view, clip = song(notes, 8)
+        for _, ev in ipairs(view:layout().measures[1].staves[1]) do
+          if ev.start == 0 and ev.voice == voice then view:set(ev.notes[1].step, 0) end
+        end
+        view.voice = voice
+        keys(case[1])
+        local last = voice == slow and case[3] or case[4]
+        local what = case[1] .. " in voice " .. voice .. ", the slow voice is " .. slow
+        --- The voice and the place of both ends, as the page has them.
+        local function ends(layout)
+          local out = {}
+          for _, ev in ipairs(require("notation.model").events(layout)) do
+            for _, link in ipairs(ev.links or {}) do
+              out[#out + 1] = { ev.voice, ev.start, link.to.voice, link.to.start }
+            end
+          end
+          return out
+        end
+        local want = { { voice, case[2], voice, last } }
+        eq(ends(view:layout()), want, what)
+        local score = view.score_of(clip:get())
+        local xml = musicxml.write({ { name = "Lead", score = score } }, {})
+        local voices = {}
+        for note in xml:gmatch("<note.->(.-)</note>") do
+          for place in note:gmatch('type="(st%a+)"') do
+            voices[#voices + 1] = place .. " " .. note:match("<voice>(%d)</voice>")
+          end
+        end
+        eq(voices, { "start " .. voice, "stop " .. voice }, "MusicXML: " .. what)
+        local ly = lilypond.write({ { name = "Lead", score = score } }, {})
+        local mine = ly:match("\\voice" .. (voice == 1 and "One" or "Two") .. "(.-)}")
+        local mark = case[1]:find("gliss", 1, true) and "\\glissando" or "%("
+        eq({ select(2, ly:gsub(mark, "")), mine:find(mark) ~= nil }, { 1, true }, "LilyPond: " .. what)
+        local path = T.scratch .. "/unequal-voices.musicxml"
+        T.write_file(path, xml)
+        api.project_new()
+        keys(":open! " .. path .. "<CR>:notation.edit<CR>")
+        eq(ends(view:layout()), want, "opened again: " .. what)
+      end
+    end
+  end
+end)
+
+test("signs: a span goes to another voice only where its own has no chord", function()
+  T.start()
+  local _, signs = T.extension("notation", "notation.signs")
+  local function places(text)
+    local out = {}
+    for at, voice in text:gmatch("(%d)v(%d)") do
+      out[#out + 1] = { at = tonumber(at), voice = tonumber(voice) }
+    end
+    return out
+  end
+  for _, case in ipairs({
+    { "its own to the last", "0v1 0v2 1v1 2v2 3v1", nil, 2, false, "0v2 2v2" },
+    { "it starts later", "0v1 1v1 2v2 3v2", nil, 2, false, "2v2 3v2" },
+    { "no other chord of its own", "0v1 0v2 1v1 3v1", nil, 2, false, "0v2 3v1" },
+    { "none of its own", "0v1 2v1 2v3 3v1", nil, 2, false, "0v1 3v1" },
+    { "another staff, its own voice", "0v1 1v1", "0v2 1v1 2v2", 1, false, "0v1 1v1" },
+    { "another staff, no such voice", "0v1 1v1", "0v2 2v2", 1, false, "0v1 2v2" },
+    { "one chord alone", "2v1", nil, 1, true, "2v1 2v1" },
+    { "one chord alone, of another voice", "2v1", nil, 2, true, "2v1 2v1" },
+    { "one chord", "2v1", nil, 1, false, "none" },
+  }) do
+    local starts = places(case[2])
+    local first, last = signs.ends(starts, case[3] and places(case[3]) or starts, 0, 3, case[4], case[5])
+    local got = first and string.format("%dv%d %dv%d", first.at, first.voice, last.at, last.voice) or "none"
+    eq(got, case[6], case[1])
+  end
+end)
+
 test("signs: under 8va an accidental holds for the place that a note is written at", function()
   local view = song({ T.note(78, 0, 1), T.note(89, 1, 1), T.note(77, 2, 2) }, 4)
   view:set(nil, 1)
@@ -791,6 +878,10 @@ test(
       ":notation.tech off<CR>",
       ":notation.chord off<CR>",
       ":notation.repeat off<CR>",
+      ":notation.text off<CR>",
+      "g(ib",
+      "dl",
+      "dd",
       "x",
     })
     eq({ #part:clips(), view:clip().id < 0 }, { 0, true }, "nothing is written")
@@ -877,6 +968,15 @@ test("signs: two players on one staff have equal signs one time, and the second 
       "the 8va is for the second alone"
     )
   end
+  local told = {}
+  for bar = 3, 4 do
+    keys(":" .. bar .. "<CR>")
+    for _, text in ipairs(view:describe()) do
+      if text == "  a2: an edit here is for both players" then told[#told + 1] = bar end
+    end
+  end
+  eq(told, { 4 }, "K says where an edit is for both")
+  keys("gg0")
   local at, screen = rows_of("Flauto 1.2", "pizz.", " f", "┌", "mf", "8va", "arco")
   local down = {}
   for i = 2, #at do

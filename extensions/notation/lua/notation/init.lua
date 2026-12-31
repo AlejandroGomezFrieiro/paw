@@ -845,6 +845,10 @@ function view:describe_bar()
   local m = F and F.layout and self:measure_at(self.beat + F.off, F.layout)
   if not m then return {} end
   local out = {}
+  local unit = F.multi and F.layout.units[F.unit]
+  if unit and unit.condensed and unit.condensed[m.index] == "a2" then
+    out[1] = "  a2: an edit here is for both players"
+  end
   if m.rehearsal then out[#out + 1] = "  rehearsal mark [" .. m.rehearsal .. "]" end
   if m.volta then out[#out + 1] = "  ending " .. m.volta .. "." end
   for _, mk in ipairs(m.marks or {}) do
