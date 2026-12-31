@@ -11,6 +11,7 @@ local instruments = require("notation.instruments")
 local roster = require("notation.roster")
 local staff_list = require("notation.staff_list")
 
+local edit_count = paw.api.project_get as function(key: string): integer
 local util, tb, templates = paw.util, paw.textbuf, paw.templates
 
 local type StoreModule = require("paw.store")
@@ -33,6 +34,8 @@ local record Sheet
   text: string
   staves: {integer: Staff}
   read: {integer: instruments.Reading}
+  --- The rows whose instrument `:w` gives a part.
+  new: {integer: boolean}
   widest: integer
 end
 
@@ -41,20 +44,27 @@ local sheet: Sheet = {}
 
 local function sheet_of(text: paw.textbuf.Text): Sheet
   local lines: {string} = {}
+  local ids: {integer} = {}
   for row = 1, text:count() do
-    lines[row] = text:line(row)
+    local line = text:row(row)
+    lines[row], ids[row] = line.text, line.id as integer or 0
   end
-  local whole = table.concat(lines, "\n")
+  local whole = table.concat({table.concat(lines, "\n"), table.concat(ids, " "), tostring(edit_count("edits"))}, "\n")
   if whole ~= sheet.text then
-    sheet = {text = whole, staves = {}, read = {}, widest = 0}
-    local words: {string} = {}
+    sheet = {text = whole, staves = {}, read = {}, new = {}, widest = 0}
+    local rows: {integer} = {}
+    local read: {staff_list.Line} = {}
     for row, line in ipairs(lines) do
       local staff = line:find("%S") and staff_list.parse(line) or nil
       sheet.staves[row] = staff
-      words[row] = staff and staff[1].instrument or ""
+      if staff then
+        rows[#rows + 1], read[#read + 1] = row, {id = ids[row] ~= 0 and ids[row] or nil, staff = staff}
+      end
       sheet.widest = math.max(sheet.widest, utf8.len(line) or #line)
     end
-    sheet.read = instruments.read_all(words)
+    for i, reading in ipairs(staff_list.readings(read)) do
+      sheet.read[rows[i]], sheet.new[rows[i]] = reading[1], reading[2]
+    end
   end
   return sheet
 end
@@ -66,6 +76,16 @@ local function language(text: paw.textbuf.Text): string
     names[#names + 1] = staff[1].instrument
   end
   return staff_list.language(names)
+end
+
+--- The other instruments that the name of a line can mean, in the language
+--- of the name: "`Contrabbasso`, `Basso elettrico`".
+local function others(read: instruments.Reading): string
+  local names: {string} = {}
+  for i, row in ipairs(read.others) do
+    names[i] = "`" .. instruments.name(row, read.language ~= "" and read.language or nil) .. "`"
+  end
+  return table.concat(names, ", ")
 end
 
 --- What stands dim beside a line: how its staff is written.
@@ -82,6 +102,9 @@ local function beside(row: integer, text: paw.textbuf.Text): string
   if read then
     out[#out + 1] = instruments.name(read.row)
     out[#out + 1] = staff_list.written(read.row, read.key)
+    if read.shared and all.new[row] then
+      return table.concat(out, ", ") .. " (or " .. others(read) .. ")"
+    end
   elseif staff[1].clef then
     out[#out + 1] = staff[1].clef .. " clef"
   end
@@ -151,6 +174,9 @@ local function describe(): contracts.Description
   if low then
     out[3] = "Sounds from " .. note_name(low) .. " to " .. note_name(high)
   end
+  if read.shared then
+    out[#out + 1] = "The name can also mean " .. others(read)
+  end
   if staff[2] then
     out[#out + 1] = "Two players on one staff: " .. staff[1].name .. " and " .. staff[2].name
   end
@@ -178,11 +204,12 @@ local function in_order(region: contracts.Region)
   local _, _, text = tb.here()
   local all = sheet_of(text)
   local rows: {integer} = {}
-  local staves: {Staff} = {}
+  local read: {integer: instruments.Reading} = {}
   local first, last = math.tointeger(region.r0), math.tointeger(region.r1)
   for row = first, last do
     if all.staves[row] then
-      rows[#rows + 1], staves[#staves + 1] = row, all.staves[row]
+      rows[#rows + 1] = row
+      read[#rows] = all.read[row]
     elseif text:line(row):find("%S") then
       paw.notify("line " .. row .. " does not read: " .. select(2, staff_list.parse(text:line(row))) as string, "warn")
       return
@@ -190,7 +217,7 @@ local function in_order(region: contracts.Region)
   end
   local lines: {paw.textbuf.Line} = {}
   local moved = 0
-  for i, from in ipairs(staff_list.score_order(staves)) do
+  for i, from in ipairs(staff_list.score_order(read, #rows)) do
     lines[i] = text:row(rows[from])
     moved = moved + (from == i and 0 or 1)
   end

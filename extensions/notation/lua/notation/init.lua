@@ -13,6 +13,7 @@ local D = require("notation.doc")
 local L = require("notation.layout")
 local midi = require("notation.midi")
 local blank = require("notation.blank")
+local instruments = require("notation.instruments")
 local roster = require("notation.roster")
 local tempo = require("notation.tempo")
 local times = require("notation.times")
@@ -752,9 +753,40 @@ function view:note()
   if note then return note, written.index, written end
 end
 
+--- The staff of the open clip for `K`: its part, its instrument and
+--- whether it has a clip.
+local function describe_staff(c)
+  local seat = roster.of(c.part)
+  local out = { { text = "Part  " .. seat.name, style = "Title" } }
+  if seat.row then
+    out[2] = "  " .. instruments.name(seat.row) .. ", of the " .. seat.row.family
+    local written = roster.written(c.part)
+    out[3] = "  its part is written " .. (written and "in " .. written or "as it sounds")
+  end
+  if c.id < 0 then out[#out + 1] = "  no clip yet: the first note makes it" end
+  return out
+end
+
 --- What `K` shows before the part: the note under the cursor as it is
---- written, and the MIDI note it is.
+--- written, and the MIDI note it is. The staff under the cursor of a score
+--- is often not the part of the arrange view: its own part then stands
+--- there.
 function view:describe()
+  local out = self:describe_note()
+  local clip = self.parts and self:clip()
+  local c = clip and clip:get()
+  local at = paw.cursor.part()
+  if not c or at and at.id == c.part then return out end
+  out = out or {}
+  for _, line in ipairs(describe_staff(c)) do
+    out[#out + 1] = line
+  end
+  out.only = true
+  return out
+end
+
+--- The note under the cursor and the signs of its bar for `K`, or nil.
+function view:describe_note()
   local bar = self:describe_bar()
   local note, _, written = self:note()
   if not note then return #bar > 0 and bar or nil end

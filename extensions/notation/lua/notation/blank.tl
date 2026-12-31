@@ -40,7 +40,12 @@ end
 --- of the project when it was read.
 local length: number
 local edits = -1
-paw.on(kernel.project_loaded, function() made, part_of, edits = {}, {}, -1 end)
+
+--- The ids that `now_id` was asked for since the last edit, 0 for none now:
+--- a score asks for each of them many times a key.
+local asked: {integer: integer} = {}
+local asked_at = -1
+paw.on(kernel.project_loaded, function() made, part_of, edits, asked_at = {}, {}, -1, -1 end)
 
 --- How long a blank clip is, in beats: to the end of the music.
 function M.length(): number
@@ -60,7 +65,7 @@ end
 
 --- The id that the clip of `id` has now. A blank clip that was made has the
 --- id of a clip, and that clip has its blank id again after an undo.
-local function now_id(id: integer): integer
+local function find_now(id: integer): integer
   if id < 0 then
     local clip = made[-id]
     if clip and there(clip) then
@@ -71,7 +76,20 @@ local function now_id(id: integer): integer
   if there(id) then
     return id
   end
-  return part_of[id] and now_id(-part_of[id]) or nil
+  return part_of[id] and find_now(-part_of[id]) or nil
+end
+
+local function now_id(id: integer): integer
+  local now = edit_count("edits")
+  if now ~= asked_at then
+    asked, asked_at = {}, now
+  end
+  local kept = asked[id]
+  if not kept then
+    kept = find_now(id) or 0
+    asked[id] = kept
+  end
+  return kept ~= 0 and kept or nil
 end
 
 --- What the kernel gives for a clip, and the same fields for a blank one.

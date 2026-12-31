@@ -103,19 +103,20 @@ end
 
 local NUMERALS: {string} = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII"}
 
---- A name without the number of its player at its end, and that number.
-local function base_of(name: string): string, string
-  local base, number = name:match("^(.-)%s+(%d+)$")
-  if not base then
-    base, number = name:match("^(.-)%s+([IV]+)$")
-  end
-  return base or name, number
+--- The name of a player with another number: "Corno 2 in Fa".
+local function with_number(name: string, number: string): string
+  local before, _, after = instruments.player(name)
+  return ((before .. " " .. number .. " " .. after):match("^%s*(.-)%s*$"))
 end
 
 local function unknown(name: string): string
+  if name:lower():find("^satb$") then
+    return "`SATB` is four staves: a line for each of Soprano, Alto, Tenor and Bass, or `Choir` for two staves"
+  end
   local near = instruments.near(name)
   local likely = #near > 0 and table.concat(near, ", ") .. "? Or " or ""
-  return string.format("no instrument `%s`: %s`%s (viola)` for a name of your own", name, likely, name)
+  local example = (near[1] or "violin"):lower()
+  return string.format("no instrument `%s`: %s`%s (%s)` for a name of your own", name, likely, name, example)
 end
 
 local function player_of(text: string): Player, string
@@ -149,7 +150,7 @@ function M.parse(text: string): Staff, string
   end
   for piece in (rest .. " + "):gmatch("%s*(.-)%s+%+%s+") do
     if out[1] and (piece:match("^%d+$") or piece:match("^[IV]+$")) then
-      piece = base_of(out[1].name) .. " " .. piece
+      piece = with_number(out[1].name, piece)
     end
     local player, why = player_of(piece)
     if not player then
@@ -191,8 +192,8 @@ function M.rows(): {Item}
       if other then
         second[other] = true
         item.parts[2] = other
-        local base, number = base_of(texts[other])
-        local same = number and base == base_of(texts[seat.id])
+        local base, number = instruments.without_player(texts[other])
+        local same = number and texts[other] == with_number(texts[seat.id], number) and base ~= texts[seat.id]
         item.text = item.text .. " + " .. (same and number or texts[other])
       end
       out[#out + 1] = item
@@ -202,18 +203,7 @@ function M.rows(): {Item}
 end
 
 function M.language(names: {string}): string
-  local count: {string: integer} = {}
-  local best = "en"
-  for _, name in ipairs(names) do
-    local read = instruments.read(name)
-    if read and read.language ~= "" then
-      count[read.language] = (count[read.language] or 0) + 1
-      if count[read.language] > (count[best] or 0) then
-        best = read.language
-      end
-    end
-  end
-  return best
+  return instruments.language(instruments.read_all(names))
 end
 
 -- From one list to the other --------------------------------------------------------
@@ -293,7 +283,7 @@ end
 
 --- The next free name after one that a part has: "Viole 2", "Violini III".
 local function free_name(name: string, taken: {string: boolean}): string
-  local base, number = base_of(name)
+  local _, number = instruments.player(name)
   local roman = number and not tonumber(number)
   local n = 1
   for i, numeral in ipairs(NUMERALS) do
@@ -305,25 +295,39 @@ local function free_name(name: string, taken: {string: boolean}): string
   local out: string
   repeat
     n = n + 1
-    out = base .. " " .. (roman and NUMERALS[n] or tostring(n))
+    out = with_number(name, roman and NUMERALS[n] or tostring(n))
   until not taken[out]
   return out
 end
 
---- Read each instrument by the names beside it, and give a new part whose
---- name is there already the next number.
-local function settle(plan: Plan)
+--- Read the instrument of each player. A part keeps the one that it has
+--- while its line can mean it, and the names beside a line say the others.
+local function read_roles(plan: Plan)
   local words: {string} = {}
-  local taken: {string: boolean} = {}
+  local known: {integer: instruments.Known} = {}
   for i, role in ipairs(plan.roles) do
-    words[i] = role.player.instrument or ""
+    local player = role.player
+    local seat = role.part and roster.of(role.part)
+    words[i] = player.instrument or ""
+    known[i] = {
+      row = seat and seat.row and instruments.can_mean(words[i], seat.row) and seat.row or nil,
+      person = player.instrument ~= player.name,
+    }
+  end
+  for i, read in pairs(instruments.read_all(words, known)) do
+    plan.roles[i].read = read
+  end
+end
+
+--- Give a new part whose name is there already the next number.
+local function name_twins(plan: Plan)
+  local taken: {string: boolean} = {}
+  for _, role in ipairs(plan.roles) do
     if role.part then
       taken[role.player.name] = true
     end
   end
-  local read = instruments.read_all(words)
-  for i, role in ipairs(plan.roles) do
-    role.read = read[i]
+  for _, role in ipairs(plan.roles) do
     local name = role.player.name
     if not role.part and taken[name] then
       local seat = by_name(name)
@@ -336,6 +340,19 @@ local function settle(plan: Plan)
     end
     taken[role.player.name] = true
   end
+end
+
+--- What the first player of each line plays, and whether that is new: the
+--- line is of no part, or gives its part another name.
+function M.readings(lines: {Line}): {{instruments.Reading, boolean}}
+  local plan = assign(lines, M.rows())
+  read_roles(plan)
+  local out: {{instruments.Reading, boolean}} = {}
+  for i, staff in ipairs(plan.staves) do
+    local first = staff[1]
+    out[i] = {first.read, not first.part or name_of(roster.of(first.part)) ~= first.player.name}
+  end
+  return out
 end
 
 --- The part templates of the user and the project that are named for an
@@ -372,6 +389,9 @@ local function sound_of(role: Role, own: {string: paw.templates.Entry}): Sound
   return "paw's synth"
 end
 
+--- The synth of an instrument whose notes fade.
+local FADES: {string: number} = {sustain = 0, decay = 1.4, release = 0.4}
+
 --- Make the part of a new staff at a place among the parts, with its sound.
 local function make_part(role: Role, index: integer, own: {string: paw.templates.Entry}): integer
   local row = role.read and role.read.row
@@ -385,7 +405,7 @@ local function make_part(role: Role, index: integer, own: {string: paw.templates
   if sound == "paw's drum kit" then
     part:add_device("drums")
   else
-    part:add_device("synth", row and not row.sustains and {sustain = 0, decay = 1.4, release = 0.4} or nil)
+    part:add_device("synth", row and not row.sustains and FADES or nil)
   end
   return part.id
 end
@@ -482,9 +502,41 @@ local function some(names: {string}): string
   return table.concat(names, ", ", 1, 2) .. string.format(" and %d more", #names - 2)
 end
 
-local function clips_text(part: integer): string
+--- Whether a part has the sound that a new staff gets, with no change.
+local function has_first_sound(part: integer): boolean
+  local devices = paw.part(part):devices()
+  if #devices > 1 or #api.lane_list(part) > 0 then
+    return false
+  end
+  local device = devices[1] and api.device_get(devices[1].id)
+  if not device then
+    return true
+  elseif device.kind ~= "synth" and device.kind ~= "drums" then
+    return false
+  end
+  for _, info in ipairs(device.param_info) do
+    local value = device.params[info.key] or info.default
+    local first = value - info.default
+    local fades = value - (FADES[info.key] or info.default)
+    if math.abs(first) > 1e-4 and math.abs(fades) > 1e-4 then
+      return false
+    end
+  end
+  return true
+end
+
+--- What goes with a part, in words: its clips, and a sound that the user
+--- chose. Nil for an empty staff as `:w` made it.
+local function held_by(part: integer): string
   local count = #api.clip_list(part)
-  return count > 0 and string.format("%s: %d clip%s", api.part_get(part).name, count, count == 1 and "" or "s") or nil
+  local held: {string} = {}
+  if count > 0 then
+    held[1] = count .. (count == 1 and " clip" or " clips")
+  end
+  if not has_first_sound(part) then
+    held[#held + 1] = "its devices"
+  end
+  return #held > 0 and api.part_get(part).name .. ": " .. table.concat(held, ", ") or nil
 end
 
 --- Make the new parts of a plan, each one after the part before it.
@@ -526,7 +578,8 @@ end
 --- it holds is a loss that is said first.
 function M.plan(lines: {Line}, items: {Item}): {contracts.PlanStep}
   local plan = assign(lines, items)
-  settle(plan)
+  read_roles(plan)
+  name_twins(plan)
   local steps: {contracts.PlanStep} = {}
   local function add(text: string, run: function())
     steps[#steps + 1] = {text = text, run = function() run() end}
@@ -547,7 +600,7 @@ function M.plan(lines: {Line}, items: {Item}): {contracts.PlanStep}
     )
   end
   for _, part in ipairs(plan.left) do
-    local held = clips_text(part)
+    local held = held_by(part)
     if held then
       steps[#steps + 1] = {text = held, loss = true}
     end
@@ -611,15 +664,10 @@ function M.plan(lines: {Line}, items: {Item}): {contracts.PlanStep}
   return steps
 end
 
---- The places of lines in the order of a score, by where each instrument
---- stands: what `=` does. Lines of no known instrument stay after the line
---- before them.
-function M.score_order(staves: {Staff}): {integer}
-  local words: {string} = {}
-  for i, staff in ipairs(staves) do
-    words[i] = staff[1].instrument or ""
-  end
-  local read = instruments.read_all(words)
+--- The places of lines in the order of a score, by where the instrument of
+--- each stands: what `=` does. Lines of no known instrument stay after the
+--- line before them.
+function M.score_order(read: {integer: instruments.Reading}, count: integer): {integer}
   local record Key
     line: integer
     family: integer
@@ -627,7 +675,7 @@ function M.score_order(staves: {Staff}): {integer}
   end
   local keys: {Key} = {}
   local family, place = 0, 0
-  for i in ipairs(staves) do
+  for i = 1, count do
     if read[i] then
       place, family = instruments.place(read[i].row)
     end

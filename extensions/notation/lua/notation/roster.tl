@@ -46,6 +46,8 @@ local record Seat
   place: integer
   own: Own
   group: integer
+  --- Its short name in a score, that no other part has.
+  short: string
 end
 
 local record M
@@ -79,10 +81,14 @@ local function seats_now(): {Seat}
     out[i] = {id = id, name = part.name, own = own_of(part.meta), group = group_of(id)}
     names[i] = part.name
   end
-  local read, guessed = instruments.read_all(names), instruments.read_all(names, true)
+  local known: {integer: instruments.Known} = {}
+  for i, seat in ipairs(out) do
+    known[i] = {row = instruments.get(seat.own.instrument)}
+  end
+  local read, guessed = instruments.read_all(names, known), instruments.read_all(names, known, true)
   local families: {integer: integer} = {}
   for i, seat in ipairs(out) do
-    local row = instruments.get(seat.own.instrument)
+    local row = known[i].row
     seat.said = row ~= nil
     seat.sure = seat.said or read[i] ~= nil and not read[i].shared
     seat.row = row or read[i] and read[i].row or guessed[i] and guessed[i].row
@@ -101,6 +107,18 @@ local function seats_now(): {Seat}
         seat.family, seat.place = family, 0
       end
     end
+  end
+  local rows: {integer: instruments.Row} = {}
+  local taken: {string: boolean} = {}
+  for i, seat in ipairs(out) do
+    rows[i] = seat.row
+    local own = (seat.own as {string: {string: string}}).part
+    if own and own.short then
+      taken[own.short] = true
+    end
+  end
+  for i, short in ipairs(instruments.shorts(names, rows, taken)) do
+    out[i].short = short
   end
   return out
 end

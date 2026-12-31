@@ -252,7 +252,7 @@ function P.instruments(opts)
         clip = clip,
         clips = clips,
         name = own.name or seat.name,
-        short = own.short or P.short(seat.name),
+        short = own.short or seat.short,
         family = seat.family,
         transpose = P.transposition(seat.id),
         group = seat.group,
@@ -569,8 +569,19 @@ function P.concert_clef(transpose, clef)
 end
 
 local function at_concert(p, transpose)
+  local function each(clefs)
+    local out = {}
+    for id, clef in pairs(clefs) do
+      out[id] = P.concert_clef(transpose, clef)
+    end
+    return out
+  end
+  if P.concert_clef(transpose, "bass") == "bass" then return end
   for i, staff in ipairs(p.score.staves) do
     p.score.staves[i] = util.merge(staff, { clef = P.concert_clef(transpose, staff.clef) })
+  end
+  for _, m in ipairs(p.score.measures) do
+    m.clef = m.clef and each(m.clef)
   end
 end
 
@@ -907,9 +918,9 @@ local CONDENSED = { woodwinds = true, brass = true }
 
 --- Two players of one name ("Flute 1" and "Flute 2") share a staff in a
 --- condensed score, and two that the project puts together (`with`) always do.
-local function base_name(e) return (e.name:gsub("%s+%d+%s*$", ""):gsub("%s+[IV]+%s*$", "")) end
 local function same_instrument(a, b)
-  return a.family == b.family and base_name(a) == base_name(b) and base_name(a) ~= a.name
+  local base, number = instruments.without_player(a.name)
+  return number and a.family == b.family and base == instruments.without_player(b.name)
 end
 local function pairs_with(a, b, condensed)
   if a.with or b.with then return a.with == b.id end
@@ -919,8 +930,11 @@ end
 --- The full and the short name of a staff of two players: "Flute 1.2".
 local function pair_names(a, b)
   if not same_instrument(a, b) then return a.name .. " / " .. b.name, a.short .. " / " .. b.short end
-  local players = " " .. a.name:match("(%S+)%s*$") .. "." .. b.name:match("(%S+)%s*$")
-  return base_name(a) .. players, P.short(base_name(a)) .. players
+  local before, first, after = instruments.player(a.name)
+  local _, second = instruments.player(b.name)
+  local players = first .. (second and "." .. second or "")
+  local full = (before .. " " .. players .. " " .. after):match("^%s*(.-)%s*$")
+  return full, P.short((instruments.without_player(a.name))) .. " " .. players
 end
 
 --- Whether the scores of two players are one staff each on the same clef in
@@ -1099,15 +1113,14 @@ function P.score_layout(opts)
   local list = P.instruments(opts)
   if #list == 0 then return nil, opts.parts and "none of those parts has MIDI" or "no part has MIDI" end
   local parts, first = scores(list, false)
-  for i, p in ipairs(parts) do
-    at_concert(p, list[i].transpose)
-  end
   local number = first_number(first)
   local layouts, paired, after = {}, {}, 0
   for i, p in ipairs(parts) do
     local b = i > after and parts[i + 1]
     if b and pairs_with(list[i], list[i + 1], opts.condensed) and one_staff(p, b) then
       paired[i], after = true, i + 1
+    elseif i > after then
+      at_concert(p, list[i].transpose)
     end
   end
   for i, p in ipairs(parts) do
