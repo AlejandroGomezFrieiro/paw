@@ -73,9 +73,9 @@ local function page_of(bars, opts)
   return require("notation.layout").layout(score, { length = start })
 end
 
-local function style()
+local function style(space)
   return require("notation.engrave").style({
-    space = SPACE,
+    space = space or SPACE,
     cell = { w = 1, h = 1 },
     ink = "#000000",
     paper = "#ffffff",
@@ -575,6 +575,26 @@ test(
     end
   end
 )
+
+test("notation print: a system that is a little too tall closes up to the height of the page", function()
+  T.fresh()
+  T.extension("notation")
+  local clefs = {}
+  for i = 1, 16 do
+    clefs[i] = "treble"
+  end
+  local layout = page_of({ "C5/1" }, { clefs = clefs })
+  local function height(space, room)
+    local page = room and { height = room, margin = 0, header = 0, gap = 0 }
+    return require("notation.engrave").systems(layout, style(space), { width = 1600, page = page }).systems[1].height
+  end
+  for space = 10, 10.9, 0.1 do
+    local free = height(space)
+    for room = math.floor(free) - 10, math.floor(free) do
+      eq(height(space, room) <= room, true, "a room of " .. room .. " of " .. free .. ", spaces of " .. space)
+    end
+  end
+end)
 
 test("notation print: the terminal has the same hyphens and one line for a held syllable", function()
   T.fresh()
