@@ -131,7 +131,7 @@ end
 function P.spec(steps, semis)
   for letter in pairs(LETTER) do
     for _, acc in ipairs({ "", "b", "#" }) do
-      for _, rest in ipairs({ "", " up", " octave", " up octave", " up 2 octaves" }) do
+      for _, rest in ipairs({ "", " up", " octave", " 2 octaves", " up octave", " up 2 octaves" }) do
         local iv = P.interval(letter .. acc .. rest)
         if iv and iv.steps == steps and iv.semis == semis then return iv.name end
       end

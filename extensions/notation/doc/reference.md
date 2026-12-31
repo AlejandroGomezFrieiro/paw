@@ -370,7 +370,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `zs` | start a system at the cursor's bar; again, let the bar go where it fits |
 | `zj` | keep the cursor's bar on the system before; again, let it go where it fits |
 | `:notation.bars-per-system 4` | that many bars on every system; without a number, as they fit |
-| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part |
+| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part. In a score that is the part of the staff |
 | `\n` | back to the window before |
 | `:q` `ZZ` `Ctrl-w c` | close the view |
 | `Esc` | stay: drop a count, an operator or a selection; with nothing to drop, stop a recording and keep the take |
@@ -1160,6 +1160,11 @@ cursor, a click and the motions follow the written staff. The layout of
 the part (`zs` and `zj` there, `:staff.break`, `:staff.join`) stays with the
 part.
 
+A double bass, a contrabassoon and each other part that sounds an octave
+below its bass clef has an 8 under that clef in the score, also after a
+change to the treble clef. When it shares a staff with another part, the
+staff has the plain clef, and the notes of the part stand where they sound.
+
 A condensed staff (`:staff.condense`) is two players. Voice 1 is the clip of
 the first player, and voice 2 is the clip of the second player. `]v` `[v`,
 and `v` in insert mode, go from one to the other.
@@ -1205,10 +1210,32 @@ clef, in F`.
 
 The names are in English, Italian, German, French and Spanish, as one
 instrument, as more than one or as the short name of a score: `Viola`,
-`Bratschen`, `Vle.`. Capitals, accents and points make no difference. Some
-names mean two instruments. `Altos` is a voice in English and the violas in
-French, and `Bassi` can sing or play. Such a name takes the family of the
-lines beside it.
+`Bratschen`, `Vle.`. Capitals, accents and points make no difference.
+
+Some names mean more than one instrument. `Altos` is a voice in English and
+the violas in French, and `Bass` can be a singer, a double bass or a bass
+guitar. For a new line and a changed line, the first of these rules that fits
+gives the instrument:
+
+| The name | Its instrument |
+| --- | --- |
+| in parentheses after a name of your own, `Filippo (basso)` | the voice |
+| beside a line of voices or strings | the one of that family |
+| in a list with a guitar or drums | the bass guitar |
+| in a list of only voices and keyboards | the voice |
+| in a list in another language, `Alto` beside `Flûte` | the string, if that language calls the string so |
+| any other | the one that is most usual in a score, such as the double bass for `Bass` |
+
+The text beside the line then has the other instruments that the name can
+mean, for example ``Bass voice (or `Bass guitar`, `Double bass`), bass clef``.
+Type one of those names to choose it. After `:w` the part keeps its
+instrument when the lines beside it change, and also when you give it another
+name that can mean the same instrument.
+
+Each staff has a short name for the systems after the first, such as `Vl.`.
+If two staves would have the same one, paw adds the number of the player, the
+key or more letters: `Cor. 1` and `Cor. 2`, `Cl. in A` and `Cl. in Bb`,
+`Marth.` and `Marta`.
 
 What `:w` does with a change of the lines:
 
@@ -1218,7 +1245,7 @@ What `:w` does with a change of the lines:
 | a line moved | moves the staff. The order of the parts in the arrange view stays |
 | a line changed | renames the part and gives it the clef and the transposition of the new name. The notes and the sound stay |
 | a line copied | adds an empty part with the next number that is free, and the message says so |
-| a line deleted | deletes the part. If the part has clips, a float names them first, and only `y` deletes them |
+| a line deleted | deletes the part. If the part has clips, or devices that you added or changed, a float names them first, and only `y` deletes the part |
 | a line that paw cannot read | nothing changes for any line. The message gives the line and the nearest names, and the cursor goes to it |
 
 A new part gets a sound. If you have a

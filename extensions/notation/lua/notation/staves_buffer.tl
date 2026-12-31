@@ -100,11 +100,9 @@ local function beside(row: integer, text: paw.textbuf.Text): string
     out[1] = "not in the score"
   end
   if read then
-    out[#out + 1] = instruments.name(read.row)
+    local choice = read.shared and all.new[row] and " (or " .. others(read) .. ")" or ""
+    out[#out + 1] = instruments.name(read.row) .. choice
     out[#out + 1] = staff_list.written(read.row, read.key)
-    if read.shared and all.new[row] then
-      return table.concat(out, ", ") .. " (or " .. others(read) .. ")"
-    end
   elseif staff[1].clef then
     out[#out + 1] = staff[1].clef .. " clef"
   end
@@ -168,7 +166,7 @@ local function describe(): contracts.Description
     return out
   end
   local instrument = read.row
-  out[1] = instruments.name(instrument) .. ", of the " .. instrument.family
+  out[1] = instruments.name(instrument) .. ", of the " .. instruments.family(instrument)
   out[2] = (staff_list.written(instrument, read.key):gsub("^%l", string.upper))
   local low, high = instruments.range_of(instrument)
   if low then

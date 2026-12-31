@@ -1615,6 +1615,11 @@ function M.language(read: {integer: Reading}): string
   return best
 end
 
+--- The family of an instrument in words: "keyboards and plucked instruments".
+function M.family(row: Row): string
+  return row.family == "keyboards" and "keyboards and plucked instruments" or row.family
+end
+
 --- What stands in a score with a name of several instruments.
 local record Company
   band: boolean
@@ -1766,9 +1771,12 @@ end
 --- what a few letters most likely mean ("Corn": Corno, Corno inglese).
 function M.words(language: string, shortest: boolean): {string}
   local groups: {{string}} = {{}, {}, {}}
+  local seen: {string: boolean} = {}
   for _, name in ipairs(index().written) do
     local group = groups[name.language == language and 1 or name.language == "" and 3 or 2]
-    group[#group + 1] = name.text
+    if not seen[name.text] then
+      group[#group + 1], seen[name.text] = name.text, true
+    end
   end
   local out: {string} = {}
   for _, group in ipairs(groups) do

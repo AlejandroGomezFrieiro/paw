@@ -759,7 +759,7 @@ local function describe_staff(c)
   local seat = roster.of(c.part)
   local out = { { text = "Part  " .. seat.name, style = "Title" } }
   if seat.row then
-    out[2] = "  " .. instruments.name(seat.row) .. ", of the " .. seat.row.family
+    out[2] = "  " .. instruments.name(seat.row) .. ", of the " .. instruments.family(seat.row)
     local written = roster.written(c.part)
     out[3] = "  its part is written " .. (written and "in " .. written or "as it sounds")
   end
