@@ -81,6 +81,40 @@ test("ex: ranges name bars, beats, the cursor, the end, marks and offsets", func
   eq(select(2, ex.range("tempo 120")), "tempo 120", "nor is a name that starts with t")
 end)
 
+test("ex: a view names clips by an address of its own, and a command takes them in turn or as a whole", function()
+  local t = song()
+  local clips = t:clips()
+  local arrange = ex.views:get("arrange")
+  T.after(function()
+    ex.view("arrange", arrange)
+    paw.command.del("test.each")
+    paw.command.del("test.whole")
+  end)
+  local ran = {}
+  ex.view("arrange", {
+    song = arrange.song,
+    col = arrange.col,
+    clips_at = function(s, i)
+      local to = s:match("^@()", i)
+      if to then return { clips[1].id, -t.id, clips[2].id }, to end
+      return nil, i
+    end,
+    each_clip = function() ran[#ran + 1] = "each" end,
+  })
+  local function whole(ctx) ran[#ran + 1] = #ctx.range.clips .. " at once" end
+  paw.command("test.each", whole, { range = true, desc = "For the test" })
+  paw.command("test.whole", whole, { range = true, whole = true, desc = "For the test" })
+  run("@test.each")
+  run("@test.whole")
+  eq(ran, { "each", "3 at once" }, "how each command runs")
+  run("@s/c4/c5/")
+  eq({ pitches(clips[1]), pitches(clips[2]), pitches(clips[3]) }, {
+    "72 61 62 63",
+    "72 61 62 63",
+    "60 61 62 63",
+  }, "a place with no clip has no notes to change")
+end)
+
 test("ex: ranges of parts by number, name, all of them and the cursor's, and with time", function()
   local t, drums = song()
   local r = ex.range("t2 mute")

@@ -96,6 +96,13 @@ local function partial(ticks, den)
   return "\\partial " .. den .. "*" .. floor(ticks / unit + 0.5)
 end
 
+--- The names of a staff, before its first line and before the others.
+local function names_of(part)
+  if not part.name then return "" end
+  local short = part.short and " shortInstrumentName = " .. quote(part.short) or ""
+  return " \\with { instrumentName = " .. quote(part.name) .. short .. " }"
+end
+
 --- One part: its staves' music and the lyrics under its voices.
 local function part_text(part, pi, first_part)
   local sc = part.score
@@ -388,18 +395,14 @@ local function part_text(part, pi, first_part)
         end
       end
     end
-    local with = (#sc.staves == 1 and part.name) and (" \\with { instrumentName = " .. quote(part.name) .. " }") or ""
+    local with = #sc.staves == 1 and names_of(part) or ""
     staves[#staves + 1] = "    \\new Staff" .. with .. " <<\n" .. table.concat(lines, "\n") .. "\n    >>"
     for _, l in ipairs(lyric_lines) do
       staves[#staves + 1] = l
     end
   end
   if #sc.staves > 1 then
-    return "  \\new PianoStaff"
-      .. (part.name and (" \\with { instrumentName = " .. quote(part.name) .. " }") or "")
-      .. " <<\n"
-      .. table.concat(staves, "\n")
-      .. "\n  >>"
+    return "  \\new PianoStaff" .. names_of(part) .. " <<\n" .. table.concat(staves, "\n") .. "\n  >>"
   end
   return table.concat(staves, "\n")
 end
@@ -409,7 +412,9 @@ end
 function M.write(parts, heading)
   local body = {}
   for i, p in ipairs(parts) do
+    if p.group then body[#body + 1] = "  \\new " .. (p.group.through and "StaffGroup" or "ChoirStaff") .. " <<" end
     body[#body + 1] = part_text(p, i, i == 1)
+    if p.group_end then body[#body + 1] = "  >>" end
   end
   local head = {}
   for _, field in ipairs(texts.fields) do

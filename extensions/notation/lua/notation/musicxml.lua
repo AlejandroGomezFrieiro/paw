@@ -24,7 +24,7 @@ local texts = require("notation.texts")
 local D = require("notation.doc")
 local engrave = require("notation.engrave")
 local model = require("notation.model")
-local gm = require("notation.gm")
+local instruments = require("notation.instruments")
 local syllables = require("notation.syllables")
 
 local M = {}
@@ -363,7 +363,7 @@ local function drum_pitch(note, st, count)
   local head = xml.text(note, "notehead")
   local key = instrument and st.unpitched[instrument.attr.id or ""]
     or st.drum
-    or gm.at(step, octave, head == "x" and head or nil)
+    or instruments.drum_at(step, octave, head == "x" and head or nil)
   if not key then
     count("unpitched notes of no known drum (kept where they stand)")
     return { step = step, alter = 0, octave = octave }
@@ -1580,9 +1580,9 @@ function M.parse(text)
     local inst = xml.child(sp, "score-instrument")
     if (not info.name or info.name == "") and inst then info.name = xml.text(inst, "instrument-name") end
     for _, si in ipairs(xml.children(sp, "score-instrument")) do
-      if si.attr.id then info.unpitched[si.attr.id] = gm.drum(xml.text(si, "instrument-name")) end
+      if si.attr.id then info.unpitched[si.attr.id] = instruments.drum(xml.text(si, "instrument-name")) end
     end
-    info.drum = gm.drum(info.name)
+    info.drum = instruments.drum(info.name)
     for _, mi in ipairs(xml.children(sp, "midi-instrument")) do
       info.channel = info.channel or xml.number(mi, "midi-channel")
       info.program = info.program or xml.number(mi, "midi-program")
@@ -2294,7 +2294,7 @@ local function part_xml(w, part, pid, divisions, g, bars)
                   parts[#parts + 1] = ev.grace == "acciaccatura" and '<grace slash="yes"/>' or "<grace/>"
                 end
                 if i > 1 then parts[#parts + 1] = "<chord/>" end
-                local drum = part.drums and gm.written(D.pitch(n))
+                local drum = part.drums and instruments.drum_place(D.pitch(n))
                 if drum then
                   parts[#parts + 1] = "<unpitched><display-step>"
                     .. LETTERS[drum.step]
@@ -2412,13 +2412,9 @@ local function part_xml(w, part, pid, divisions, g, bars)
   w("  </part>")
 end
 
---- Whether part `i` of a score is a singer's: it has words, or stands beside
---- a voice.
-local function sings(parts, i)
-  for _, beside in ipairs({ parts[i - 1] or false, parts[i + 1] or false }) do
-    if beside and gm.is_voice(beside.name) then return true end
-  end
-  for _, m in ipairs(parts[i].score.measures) do
+--- Whether a score has a word under a note.
+function M.has_words(score)
+  for _, m in ipairs(score.measures) do
     for _, entry in ipairs(m.voices) do
       for _, ev in ipairs(entry.events) do
         if ev.lyric or ev.lyrics then return true end
@@ -2426,6 +2422,15 @@ local function sings(parts, i)
     end
   end
   return false
+end
+
+--- Whether part `i` of a score is a singer's: it has words, or stands beside
+--- a voice.
+local function sings(parts, i)
+  for _, beside in ipairs({ parts[i - 1] or false, parts[i + 1] or false }) do
+    if beside and instruments.is_voice(beside.name) then return true end
+  end
+  return M.has_words(parts[i].score)
 end
 
 --- The `<score-instrument>` and `<midi-instrument>` of a part: its MIDI
@@ -2459,7 +2464,7 @@ local function instruments_xml(p, pid, channel, sings)
   end
   if #names == 0 then
     local name = p.name or "Instrument"
-    local program = p.program or gm.program(name, sings) or 0
+    local program = p.program or instruments.program(name, sings) or 0
     add(pid .. "-I1", name, p.drums and 10 or channel, "<midi-program>" .. program + 1 .. "</midi-program>")
   end
   return table.concat(names) .. table.concat(sounds)
@@ -2469,7 +2474,7 @@ end
 --- `{ { name, score, fifths (the key where the score says none), program, drums } }`
 --- (a part with `drums` goes on a percussion staff),
 --- and for a full score each part's `short` name, `transpose` (the
---- interval it is written at, `notation.parts`), `group` (`{ name, number }`
+--- interval it is written at, `notation.parts`), `group` (`{ name, number, through }`
 --- on a family's first part: a bracket from it) and `group_end` (that
 --- number, on the family's last part);
 --- `heading`: the texts of the head (`notation.texts`).
@@ -2499,7 +2504,9 @@ function M.write(parts, heading)
           .. p.group.number
           .. '"><group-name>'
           .. esc(p.group.name)
-          .. "</group-name><group-symbol>bracket</group-symbol><group-barline>yes</group-barline></part-group>"
+          .. "</group-name><group-symbol>bracket</group-symbol><group-barline>"
+          .. (p.group.through and "yes" or "no")
+          .. "</group-barline></part-group>"
       )
     end
     w(

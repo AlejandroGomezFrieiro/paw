@@ -307,7 +307,7 @@ test("notation: in a score with one row between the staves, the words are under 
   view.value, view.dots = 1, 0
   T.after(function() view.parts = nil end)
   local clips = {}
-  for i, name in ipairs({ "Soprano", "Alto", "Tenor" }) do
+  for i, name in ipairs({ "Soprano", "Alto", "Voice" }) do
     clips[i] = paw
       .add_part({ name = name })
       :add_clip({ start = 0, length = 4, notes = sung({ 72, 74 }, { "la", "le" }, {}, {}) })

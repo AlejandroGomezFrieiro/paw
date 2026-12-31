@@ -701,7 +701,9 @@ local function scope_clips(r: Range): {types.Clip}
     local ids = view_clips(r)
     if ids then
       for _, id in ipairs(ids) do
-        out[#out + 1] = api.clip_get(id)
+        if id > 0 then
+          out[#out + 1] = api.clip_get(id)
+        end
       end
     else
       for _, id in ipairs(scoped()) do
@@ -2927,7 +2929,7 @@ function M.exec(line: string, ctx?: Context): Result
     end
     -- A view of several clips runs its own commands on each in its own way.
     local each = adapter().each_clip
-    if range.clips and each then
+    if range.clips and each and not spec.whole then
       return each(range, run)
     end
     return run(range)

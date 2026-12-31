@@ -187,7 +187,7 @@ end
 --- Count the brackets of the part list that hold instruments of more than
 --- one family: paw brackets each family itself.
 local function groups(root, count)
-  local parts = require("notation.parts")
+  local instruments = require("notation.instruments")
   local open = {}
   for _, el in ipairs(xml.children(xml.child(root, "part-list"))) do
     local number = el.attr.number or "1"
@@ -202,9 +202,9 @@ local function groups(root, count)
       if first and next(families, first) then count("brackets over several families") end
       open[number] = nil
     elseif el.name == "score-part" then
-      local found = parts.family(xml.text(el, "part-name"))
+      local read = instruments.guess(xml.text(el, "part-name") or "")
       for _, list in pairs(open) do
-        list[#list + 1] = found and found.family or 0
+        list[#list + 1] = read and read.row.family or "unknown"
       end
     end
   end

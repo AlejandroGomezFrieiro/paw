@@ -595,6 +595,8 @@ The limits page lists what paw does not do, and the known limits of what it does
   - `:score` takes the parts of an arrange selection, not a selection of
     clips.
   - Cues are flagged, not beamed.
+  - A part has one instrument for the whole song. A player who changes from
+    the flute to the piccolo needs two parts.
 - MusicXML in notation:
   - A file that paw writes does not keep a stem direction set by hand or
     a beam joined over a beat. It does not keep a system kept on the line

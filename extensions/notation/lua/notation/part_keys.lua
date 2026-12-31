@@ -2,6 +2,7 @@
 --
 --   :staff.score            -- the full score in the notation view, to edit (`notation.staves`)
 --   :staff.condense         -- two players of an instrument on one staff, or not
+--   :s1,s2 staff.condense   -- these two staves on one, or apart again
 --   :part Flute 1          -- an instrument's part (by name or place); alone, the open clip's part's
 --   :staff.next, :staff.prev -- the next, previous part
 --   :part off              -- the clip alone again
@@ -17,6 +18,8 @@
 local api = paw.api
 local view = require("notation")
 local P = require("notation.parts")
+local roster = require("notation.roster")
+local blank = require("notation.blank")
 local page = require("notation.page")
 local texts = require("notation.texts")
 local keymap, command, util = paw.keymap, paw.command, paw.util
@@ -150,8 +153,46 @@ end, {
   desc = "Show the full score to edit: every part with MIDI as an instrument, in orchestral order, the cursor's staff the part edited",
 })
 
+--- The parts whose staves a range names, in the order of the score.
+local function parts_of(range)
+  local named, out = {}, {}
+  for _, id in ipairs(range.clips or {}) do
+    named[blank.get(id).part] = true
+  end
+  for _, seat in ipairs((roster.score())) do
+    if named[seat.id] then out[#out + 1] = seat end
+  end
+  return out
+end
+
+--- Put the two staves of a range on one, or apart again: the project keeps
+--- it, so each view and export of the score has it.
+local function condense_pair(range, word)
+  local seats = parts_of(range)
+  local a, b = seats[1], seats[2]
+  if #seats ~= 2 then
+    return paw.notify("two staves go on one: `:s1,s2 staff.condense` names them (`:score` shows their numbers)", "warn")
+  end
+  local _, with = roster.score()
+  local together = with[a.id] == b.id
+  local names_ = a.name .. " and " .. b.name
+  if word == "off" or (word ~= "on" and together) then
+    if together then roster.pair(a.id, b.id, true) end
+    paw.notify(names_ .. " have a staff each")
+  elseif not P.fits(a.id, b.id) then
+    return paw.notify(names_ .. " cannot share a staff: they have different clefs, or one has two staves", "warn")
+  else
+    roster.pair(a.id, b.id, false)
+    paw.notify(names_ .. " share a staff: a2, 1. and 2. say who plays (again: a staff each)")
+  end
+  api.undo_checkpoint()
+  view.cache = nil
+  api.ui_redraw()
+end
+
 command("staff.condense", function(ctx)
   local word = ctx.args[1]
+  if ctx.range then return condense_pair(ctx.range, word) end
   local was = view.parts and view.parts.kind == "score" and view.parts.condensed or false
   local on = word == "on" or (word ~= "off" and not was)
   if show({ kind = "score", condensed = on }) then
@@ -161,7 +202,9 @@ command("staff.condense", function(ctx)
     )
   end
 end, {
-  desc = "Condense the full score: two players of one instrument on one staff, with a2, 1. and 2. (`on`, `off`, or again to switch)",
+  range = true,
+  whole = true,
+  desc = "Condense the full score: two players of one woodwind or brass instrument on one staff, with a2, 1. and 2. (`on`, `off`, or again to switch); `:s1,s2 staff.condense` puts these two staves on one",
   complete = function() return { "on", "off" } end,
 })
 
@@ -239,7 +282,7 @@ command("staff.transpose", function(ctx)
   )
 end, {
   raw = true,
-  desc = 'How a part is written in its printed part: `part.transpose Bb` (clarinet, trumpet), `F` (horn), `Eb` (alto sax), `Eb up` (E flat clarinet), `Bb octave` (tenor sax), `off`, `default` (from "in Bb" in its name)',
+  desc = "How a part is written in its printed part: `part.transpose Bb` (clarinet, trumpet), `F` (horn), `Eb` (alto sax), `Eb up` (E flat clarinet), `Bb octave` (tenor sax), `off`, `default` (as its instrument is written)",
   complete = function()
     return {
       "Bb",
@@ -395,34 +438,8 @@ local function safe(text) return (tostring(text):gsub("[^%w%-_]+", "_")) end
 
 local function heading(part) return texts.of(view:clip() and view:clip():get().name, part) end
 
---- Every part as MusicXML: written as each is played (with what takes it
---- to concert pitch), the families bracketed.
-function P.musicxml(path)
-  local mx = require("notation.musicxml")
-  local list = P.instruments()
-  if #list == 0 then error("no part has MIDI", 0) end
-  -- Each made of every clip of its part.
-  local parts = P.scores(list, false, true)
-  local groups = 0
-  for i, p in ipairs(parts) do
-    local e = list[i]
-    p.name, p.short, p.transpose = e.name, e.short, e.transpose
-    if e.transpose then p.fifths = (p.fifths or 0) + P.transpose_score(p.score, e.transpose, p.fifths) end
-    local before, after = list[i - 1], list[i + 1]
-    if e.family <= #P.FAMILIES then
-      if not (before and before.family == e.family) then
-        groups = groups + 1
-        p.group = { name = P.FAMILIES[e.family]:gsub("^%l", string.upper), number = groups }
-      end
-      if not (after and after.family == e.family) then p.group_end = groups end
-    end
-  end
-  local text = mx.write(parts, heading())
-  if path:lower():match("%.mxl$") then text = mx.mxl(text, (path:match("([^/]+)%.%w+$") or "score")) end
-  local ok, err = paw.util.write_file(path, text)
-  if not ok then error(err, 0) end
-  return #parts
-end
+--- Every part of the score as MusicXML. Returns how many.
+function P.musicxml(path) return view.files.export(path, nil, heading()) end
 
 command("staff.export", function(ctx)
   local path, what = ctx.args[1] and tostring(ctx.args[1]), ctx.args[2]

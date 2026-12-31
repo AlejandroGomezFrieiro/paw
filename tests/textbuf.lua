@@ -549,6 +549,19 @@ test("an unmodified buffer follows the project, and a modified one will not over
   eq(line(1):match("^Kick") ~= nil, true, ":e! reads it again")
 end)
 
+test("what was typed for one project is not there in the next one", function()
+  start()
+  band()
+  keys(":e paw://parts<CR>")
+  keys("ddcwKick<Esc>")
+  keys(":new!<CR>")
+  paw.add_part({ name = "Oboe" })
+  paw.flush()
+  keys(":e paw://parts<CR>")
+  eq(names_in_buffer(), "Oboe", "the list is of the new project")
+  eq(tb.buf().state.conflict, false, "and nothing waits for :w")
+end)
+
 test("a buffer with changes asks before it is closed", function()
   start()
   band()
@@ -634,7 +647,10 @@ test("Tab in a text buffer goes through the words that its kind gives, and one u
     pattern = "^paw://words$",
     read = function() return { { id = 1, text = "é =" } } end,
     format = function(item) return { item.text } end,
-    parse = function(text) return { text = text } end,
+    parse = function(text)
+      if text:find("si$") then return nil, "no word `si`" end
+      return { text = text }
+    end,
     plan = function() return {} end,
     complete = function(_, before) return { from = #before:match("^(.* )") - 1, words = words } end,
   })
@@ -654,8 +670,12 @@ test("Tab in a text buffer goes through the words that its kind gives, and one u
     keys("u")
     eq(T.buffer_lines(), { "é =" }, row[3] .. ": one u takes it back")
   end
-  keys("A si<Tab>")
-  eq(T.screen(80, 24):find("size  staff-size  page-size", 1, true) ~= nil, true, "the bottom line shows the words")
+  keys("A si")
+  eq(T.screen(80, 24):find("line 1: no word `si`", 1, true) ~= nil, true, "the bottom line says what is wrong")
+  keys("ze")
+  eq(T.screen(80, 24):find("no word", 1, true), nil, "the line is right as it is now")
+  keys("<BS><BS><Tab>")
+  eq(T.screen(80, 24):find("size  staff-size  page-size", 1, true) ~= nil, true, "then it shows the words")
   keys("<Esc>")
 end)
 

@@ -14,6 +14,7 @@ require("notation.popover")
 require("notation.files")
 require("notation.search")
 require("notation.part_keys")
+require("notation.staves_buffer")
 -- Last: it takes in every key of the view for the score's staves.
 require("notation.staves")
 
