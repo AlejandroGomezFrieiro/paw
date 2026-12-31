@@ -158,6 +158,37 @@ fn a_mark_moves_with_its_piece_and_a_copy_has_no_letter() {
     }
 }
 
+/// The two marks of a span that name each other, as a list of marks.
+fn span(first: Id, start: f64, end: f64) -> [Mark; 2] {
+    [Mark { pair: Some(first + 1), ..Mark::new(first, start) }, Mark { pair: Some(first), ..Mark::new(first + 1, end) }]
+}
+
+/// The first and the last beat of each span of two marks.
+fn spans(markings: &Markings) -> Vec<(f64, f64)> {
+    markings.pairs().iter().map(|&(first, last)| (markings.marks[first].beat, markings.marks[last].beat)).collect()
+}
+
+#[test]
+fn the_two_marks_of_a_span_stay_together_and_an_end_that_goes_goes_to_the_cut() {
+    let rows: [Row<&[(f64, f64)]>; 9] = [
+        ("it is whole in the time that moves", move_c_before_b(), &[(16.0, 24.0)]),
+        ("it is copied as a span of its own", repeat_b(), &[(8.0, 16.0), (16.0, 24.0)]),
+        ("a copy with no end of it leaves it", copy_a_before_d(), &[(8.0, 16.0)]),
+        ("it is all in the time that goes", delete_b(), &[]),
+        ("its start goes", plan(4.0, 12.0, &[]), &[(4.0, 8.0)]),
+        ("its end goes", plan(12.0, 20.0, &[]), &[(8.0, 12.0)]),
+        ("beats inside it go", plan(10.0, 12.0, &[]), &[(8.0, 14.0)]),
+        ("beats come inside it", plan(10.0, 10.0, &[(0.0, 4.0)]), &[(8.0, 20.0)]),
+        ("the longer of its two stretches", plan(8.0, 24.0, &[(8.0, 10.0), (16.0, 24.0), (10.0, 16.0)]), &[(18.0, 24.0)]),
+    ];
+    for (name, plan, want) in rows {
+        let markings = Markings { marks: span(1, 8.0, 16.0).to_vec(), ..Markings::default() };
+        let (got, _) = markings.rearranged(&plan, None).expect("a mark stops no plan");
+        assert_eq!(spans(&got), want, "{name}");
+        assert_eq!(got.marks.len(), 2 * want.len(), "{name}: no end is alone");
+    }
+}
+
 #[test]
 fn a_region_moves_with_its_piece_a_parent_changes_its_length_and_a_cut_one_stops_the_plan() {
     let regions = vec![region(1, 8.0, 8.0, "B"), region(2, 10.0, 2.0, "B inner"), region(3, 0.0, 32.0, "Song"), region(4, 24.0, 8.0, "D")];

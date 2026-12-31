@@ -319,7 +319,7 @@ local function next_id(list: {Region}): integer
   for _, r in ipairs(list) do
     id = math.max(id, r.id + 1)
   end
-  for _, m in ipairs(marks.list({nest = 0})) do
+  for _, m in ipairs(marks.list({nest = 0, owned = true})) do
     id = math.max(id, m.id + 1)
   end
   return id
@@ -488,7 +488,7 @@ function M.move(id: integer, beat: number, alone?: boolean): Region, integer, in
     end
   end
   save(list)
-  for _, m in ipairs(marks.list({nest = 0})) do
+  for _, m in ipairs(marks.list({nest = 0, owned = true})) do
     if within(m.beat) then
       marks.move(m.id, m.beat + by, 0)
       moved = moved + 1

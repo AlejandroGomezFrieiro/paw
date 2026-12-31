@@ -470,11 +470,12 @@ function M.Blocks:remove()
   end
 end
 
---- The marks and the regions of the song, in order of time.
+--- The marks and the regions of the song, in order of time, without the marks that
+--- an extension keeps.
 function M.markers(): {M.Marker}
   local p = api.project_get()
   local out: {M.Marker} = {}
-  for _, m in ipairs(p.marks) do
+  for _, m in ipairs(paw.marks.list({nest = 0})) do
     out[#out + 1] = {
       id = m.id,
       beat = m.beat,

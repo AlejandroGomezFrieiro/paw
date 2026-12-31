@@ -38,6 +38,7 @@ fn full_mark() -> Mark {
         note: Some("door slam\nsecond line".into()),
         kind: Some("whoosh".into()),
         seconds: Some(22.0),
+        pair: Some(6),
         meta,
         ..Mark::new(5, 44.0)
     }
@@ -48,7 +49,7 @@ fn the_marks_regions_and_key_changes_of_the_song_and_a_nest_come_back_from_the_f
     let mut p = song(10);
     add_nest(&mut p, 10, "Bridge", Vec::new());
     p.markings = Markings {
-        marks: vec![full_mark(), Mark { letter: letter("A"), ..Mark::new(6, 8.0) }],
+        marks: vec![full_mark(), Mark { letter: letter("A"), pair: Some(5), ..Mark::new(6, 8.0) }],
         regions: vec![Region { id: 1, beat: 0.0, length: 32.0, name: Some("Intro".into()), color: None, key: Some("E minor".into()) }],
         key_changes: vec![KeyChange { beat: 16.0, key: "D minor".into() }],
     };

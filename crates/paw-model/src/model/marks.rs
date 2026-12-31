@@ -3,6 +3,9 @@
 //!
 //! - A mark is a place: a beat, and optional fields. A mark with
 //!   `seconds` holds that time, and its beat follows the tempo map.
+//! - Two marks that name each other in `pair` are the two ends of a span.
+//!   An edit of the time treats the span as it treats a region, but it
+//!   never stops at one ([`Markings::pairs`]).
 //! - A region is a named time: a beat and a length.
 //! - A key change is the key of the song from its beat on.
 //!
@@ -12,12 +15,13 @@
 //! [`Project::take_double_letters`] takes the second use off a project
 //! that a file gave.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
 use paw_types::TempoMap;
+use paw_types::tempo::EPS;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -92,6 +96,10 @@ pub struct Mark {
     /// timeline. Its beat follows the tempo map.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
+    /// The id of the mark at the other end of a span. The other mark has
+    /// the id of this one in its own `pair`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pair: Option<Id>,
     #[serde(default, skip_serializing_if = "Map::is_empty", deserialize_with = "meta")]
     #[schemars(extend("x-teal" = "Meta"))]
     pub meta: Map<String, Value>,
@@ -120,6 +128,7 @@ impl Mark {
             note: None,
             kind: None,
             seconds: None,
+            pair: None,
             meta: Map::new(),
         }
     }
@@ -176,18 +185,41 @@ impl Markings {
         }
     }
 
+    /// The spans of the marks that name each other in `pair`: for each, the
+    /// place in `marks` of its first mark and of its last one. A mark whose
+    /// other end is gone, does not name it, or is at its beat has no span.
+    pub(crate) fn pairs(&self) -> Vec<(usize, usize)> {
+        if self.marks.iter().all(|m| m.pair.is_none()) {
+            return Vec::new();
+        }
+        let places: HashMap<Id, usize> = self.marks.iter().enumerate().map(|(i, m)| (m.id, i)).collect();
+        let other = |i: usize| self.marks[i].pair.and_then(|id| places.get(&id).copied());
+        (0..self.marks.len())
+            .filter_map(|i| {
+                let j = other(i).filter(|&j| i < j && other(j) == Some(i))?;
+                Some(if self.marks[i].beat <= self.marks[j].beat { (i, j) } else { (j, i) })
+            })
+            .filter(|&(first, last)| self.marks[last].beat - self.marks[first].beat > EPS)
+            .collect()
+    }
+
     /// The lists of `self` that fit in `from..to`, moved so that `from` is
-    /// beat 0: a mark and a key change in the time, and a region that
-    /// starts and ends in it. A held time moves by `seconds`, the time of
+    /// beat 0: a mark and a key change in the time, and a region or a span
+    /// of two marks that starts and ends in it. A held time moves by `seconds`, the time of
     /// `from`.
     pub(crate) fn over(&self, from: f64, to: f64, seconds: f64) -> Self {
-        use paw_types::tempo::EPS;
         let inside = |beat: f64| beat >= from - EPS && beat < to - EPS;
+        let mut fits: Vec<bool> = self.marks.iter().map(|m| inside(m.beat)).collect();
+        for (first, last) in self.pairs() {
+            let whole = fits[first] && self.marks[last].beat <= to + EPS;
+            (fits[first], fits[last]) = (whole, whole);
+        }
         Self {
             marks: self
                 .marks
                 .iter()
-                .filter(|m| inside(m.beat))
+                .zip(fits)
+                .filter_map(|(m, fits)| fits.then_some(m))
                 .map(|m| Mark { beat: m.beat - from, seconds: m.seconds.map(|s| s - seconds), ..m.clone() })
                 .collect(),
             regions: self
@@ -418,6 +450,17 @@ mod tests {
         assert_eq!((over.marks[0].beat, over.marks[0].seconds), (2.0, Some(1.0)));
         assert_eq!(over.regions.iter().map(|r| (r.id, r.beat)).collect::<Vec<_>>(), [(3, 0.0)], "the region past the end stays out");
         assert_eq!(over.key_changes, [KeyChange { beat: 1.0, key: "D minor".into() }]);
+    }
+
+    #[test]
+    fn a_span_of_two_marks_is_over_a_time_only_when_both_ends_are() {
+        let pair = |id: Id, beat: f64, pair: Id| Mark { pair: Some(pair), ..Mark::new(id, beat) };
+        let marks = vec![pair(1, 8.0, 2), pair(2, 16.0, 1), pair(3, 12.0, 4), pair(4, 20.0, 3), pair(5, 10.0, 9)];
+        let m = Markings { marks, ..Markings::default() };
+
+        let over = m.over(8.0, 16.0, 0.0);
+
+        assert_eq!(over.marks.iter().map(|m| (m.id, m.beat)).collect::<Vec<_>>(), [(1, 0.0), (2, 8.0), (5, 2.0)]);
     }
 
     #[test]

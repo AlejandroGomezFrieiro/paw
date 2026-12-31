@@ -6,7 +6,8 @@ local type types = require("paw.types")
 local objects = require("paw.objects")
 
 --- A mark as `paw.marks` gives it: the kernel's fields, and `nest`, the
---- subproject whose timeline holds it (nil for the song).
+--- subproject whose timeline holds it (nil for the song). `pair` is the id
+--- of the mark at the other end of a span.
 local record Mark
   id: integer
   beat: number
@@ -17,6 +18,7 @@ local record Mark
   note: string
   kind: string
   seconds: number
+  pair: integer
   meta: types.Meta
   nest: integer
 end
@@ -43,16 +45,22 @@ end
 --- What `paw.marks.list` takes: `all` for the marks of every timeline,
 --- `kind` for the marks of one kind, `nest` for the timeline of that
 --- subproject (0 for the song). With none, the timeline of the window.
+--- The marks of a kind that has an `owner` come only with that `kind` or
+--- with `owned`.
 local record ListOptions
   all: boolean
   kind: string
   nest: integer
+  owned: boolean
 end
 
---- A kind of mark that paw shows with a sign: `paw.marks.kinds`.
+--- A kind of mark that paw shows with a sign: `paw.marks.kinds`. `owner`
+--- names the extension that keeps the marks of the kind. The keys and the
+--- commands of the user and the ruler do not see such a mark.
 local record Kind
   sign: string
   desc: string
+  owner: string
 end
 
 --- The marks of the song: places that the project keeps, as Neovim's
@@ -70,6 +78,10 @@ end
 ---   paw.marks.get("s")
 ---   paw.marks.update(id, { kind = "cue", note = false })
 ---   paw.marks.delete("a-c Solo")
+---
+--- Two marks can be the ends of a span (`paw.marks.add_span`). An edit of
+--- the time keeps them together: an end in the time that goes goes to the
+--- cut, and a span with no time left goes.
 local record M
   type Mark = Mark
   type Fields = Fields
@@ -140,6 +152,7 @@ local function kernel_mark(m: Mark): types.Mark
     note = m.note,
     kind = m.kind,
     seconds = m.seconds,
+    pair = m.pair,
     meta = m.meta,
   }
 end
@@ -174,9 +187,17 @@ local function wanted_timeline(opts: ListOptions): integer
   return M.timeline()
 end
 
+--- True for a mark that an extension keeps, by its kind.
+local function is_owned(m: Mark): boolean
+  local kind = m.kind and M.kinds:get(m.kind)
+  return kind ~= nil and kind.owner ~= nil
+end
+
 --- The marks of the timeline of the window, in order of time. `opts.all`
 --- gives the marks of every timeline, the song's first; `opts.kind` keeps
 --- the marks of one kind; `opts.nest` names a timeline (0 for the song).
+--- The marks that an extension keeps (`paw.marks.kinds`, `owner`) come only
+--- with their `kind`, or with `opts.owned`.
 function M.list(opts?: ListOptions): {Mark}
   local lists: {{Mark}} = {}
   if opts and opts.all then
@@ -190,7 +211,11 @@ function M.list(opts?: ListOptions): {Mark}
   local out: {Mark} = {}
   for _, list in ipairs(lists) do
     for _, m in ipairs(list) do
-      if not (opts and opts.kind) or m.kind == opts.kind then
+      local taken = opts and opts.owned or not is_owned(m)
+      if opts and opts.kind then
+        taken = m.kind == opts.kind
+      end
+      if taken then
         out[#out + 1] = m
       end
     end
@@ -216,7 +241,8 @@ end
 --- letter finds the mark in any timeline, a lowercase letter, a name or
 --- an id in the timeline of the window (or `nest`, 0 for the song). A
 --- letter finds only the mark of that letter. A name is found whole
---- first, then by its start, with no regard to case.
+--- first, then by its start, with no regard to case. An id finds also a
+--- mark that an extension keeps.
 function M.get(which: string | integer, nest?: integer): Mark
   if which is string and M.is_letter(which) and which:match("%u") then
     return project_letter(which)
@@ -224,7 +250,7 @@ function M.get(which: string | integer, nest?: integer): Mark
   local list = M.list({nest = nest})
   if which is integer or tonumber(which) then
     local id = math.tointeger(tonumber(which))
-    for _, m in ipairs(list) do
+    for _, m in ipairs(M.list({nest = nest, owned = true})) do
       if m.id == id then
         return m
       end
@@ -253,9 +279,16 @@ function M.get(which: string | integer, nest?: integer): Mark
   end
 end
 
---- The first mark of `list` that starts in the cell of the cursor at
---- `beat` (paw/motion.tl): a mark has no length.
-local function under(list: {Mark}, beat: number): Mark
+--- The first mark of `marks` that starts in the cell of the cursor at
+--- `beat` (paw/motion.tl): a mark has no length. An extension's mark is no
+--- mark of the user.
+local function under(marks: {Mark}, beat: number): Mark
+  local list: {Mark} = {}
+  for _, m in ipairs(marks) do
+    if not is_owned(m) then
+      list[#list + 1] = m
+    end
+  end
   local ticks: {integer} = {}
   for i, m in ipairs(list) do
     ticks[i] = timegrid.tick(m.beat)
@@ -374,7 +407,7 @@ end
 
 --- True for a mark with a letter and no other field: `ma` again moves it.
 local function bare(m: Mark): boolean
-  return not (m.name or m.color or m.note or m.kind or m.seconds or (m.meta and next(m.meta)))
+  return not (m.name or m.color or m.note or m.kind or m.seconds or m.pair or (m.meta and next(m.meta)))
 end
 
 --- The next free id of a timeline: marks and regions of the song share
@@ -521,6 +554,32 @@ function M.add_all(marks: {Placed}, nest?: integer): integer
   return #marks
 end
 
+--- Put two new marks into timeline `nest` (0 for the song; the window's
+--- when nil): the ends of a span from beat `from` to beat `to`, which name
+--- each other in `pair`. The first one has `fields`, and the last one
+--- `last`, or only the kind of `fields`. Returns the two marks.
+function M.add_span(from: number, to: number, fields?: Fields, last?: Fields, nest?: integer): Mark, Mark
+  assert(to > from, "a span ends after its start")
+  nest = timeline_of(nest)
+  local list = read(nest)
+  local id = next_id(nest, list)
+  local a = append(list, id, from, fields or {}, nest)
+  local b = append(list, id + 1, to, last or {kind = a.kind}, nest)
+  a.pair, b.pair = b.id, a.id
+  write(nest, list)
+  return M.get(a.id, nest or 0), M.get(b.id, nest or 0)
+end
+
+--- Take a mark out of `list`, and the mark at the other end of its span.
+local function take_out(list: {Mark}, m: Mark)
+  for i = #list, 1, -1 do
+    local other = list[i]
+    if other == m or (m.pair == other.id and other.pair == m.id) then
+      table.remove(list, i)
+    end
+  end
+end
+
 --- The mark `id` of timeline `nest` (0 for the song; the window's when nil)
 --- and the list it is in. An error names a mark that is gone.
 local function find(id: integer, nest: integer): Mark, {Mark}, integer
@@ -569,17 +628,14 @@ function M.move(id: integer, beat: number, nest?: integer): Mark
   return M.get(id, timeline or 0)
 end
 
---- Remove mark `id`. Returns whether it was there.
+--- Remove mark `id`, and the mark at the other end of its span. Returns
+--- whether it was there.
 function M.remove(id: integer, nest?: integer): boolean
   local ok, m, list, timeline = pcall(find, id, nest) as (boolean, Mark, {Mark}, integer)
   if not ok then
     return false
   end
-  for i, other in ipairs(list) do
-    if other == m then
-      table.remove(list, i)
-    end
-  end
+  take_out(list, m)
   write(timeline, list)
   return true
 end
@@ -640,11 +696,7 @@ function M.delete(spec: string, all?: boolean): {string}, string, {string}
       m.letter = nil
       return
     end
-    for i, other in ipairs(list_of) do
-      if other == m then
-        table.remove(list_of, i)
-      end
-    end
+    take_out(list_of, m)
   end
   if not all and spec and named(spec:match("^%s*(.-)%s*$")) then
     local whole = spec:match("^%s*(.-)%s*$"):lower()
@@ -656,7 +708,7 @@ function M.delete(spec: string, all?: boolean): {string}, string, {string}
   elseif all then
     for i = #list, 1, -1 do
       local m = list[i]
-      if m.letter and m.letter:match("%l") then
+      if m and m.letter and m.letter:match("%l") then
         take(m, list, true)
       end
     end

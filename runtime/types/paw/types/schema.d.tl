@@ -3586,6 +3586,9 @@ local record schema
     name: string
     --- Free text, more than one line allowed.
     note: string
+    --- The id of the mark at the other end of a span. The other mark has
+    --- the id of this one in its own `pair`.
+    pair: integer
     --- The part at the cursor when the mark was put.
     part: integer
     --- The time that the mark holds, in seconds from the start of its

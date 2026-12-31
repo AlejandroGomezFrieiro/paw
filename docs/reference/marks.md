@@ -211,16 +211,17 @@ change keeps its exact time when `:w` changes another cell of the line.
 | --- | --- |
 | `paw.marks.add(16, { name = "Chorus" })` | Add a mark at beat 16, also where a mark is already. |
 | `paw.marks.add_all({ { beat = 16, fields = { kind = "cue" } } })` | Add many marks as `add` does, in one change of the project. |
+| `paw.marks.add_span(16, 32, { name = "Solo" })` | Add two marks that are the ends of a span. The field `pair` of each one is the id of the other. |
 | `paw.marks.set(16, { letter = "a" })` | Put a mark at beat 16, or change the mark there. |
 | `paw.marks.get("a")`, `paw.marks.get("Chorus")`, `paw.marks.get(id)` | A mark by its letter, its name or its id. |
-| `paw.marks.list()` | The marks of the timeline of the window, in the order of time. `{ all = true }` gives the marks of each timeline. |
+| `paw.marks.list()` | The marks of the timeline of the window, in the order of time. `{ all = true }` gives the marks of each timeline. `{ kind = "cue" }` gives the marks of one kind, and `{ owned = true }` also those that extensions keep. |
 | `paw.marks.at(beat)`, `paw.marks.next(beat)`, `paw.marks.prev(beat)` | The mark at a beat, the next one, the one before. |
 | `paw.marks.update(id, { kind = "cue", note = false })` | Change fields of a mark. `false` takes a field off. |
 | `paw.marks.move(id, beat)`, `paw.marks.remove(id)` | Move or remove a mark. |
 | `paw.marks.delete("a-c Solo")` | Remove marks as `:delmarks` does. |
 | `paw.marks.label(m)` | What a message calls a mark: `s Solo`. |
 | `paw.marks.held_text(seconds)` | The text of a held time: `00:00:22:12` with a frame rate, else `0:22.500`. |
-| `paw.marks.kinds:put("take", { sign = "●", desc = "a take" })` | Add a kind of mark with a sign of its own. |
+| `paw.marks.kinds:put("take", { sign = "●", desc = "a take" })` | Add a kind of mark with a sign of its own. With `owner = "notation"`, the marks of the kind belong to that extension (see [Marks of an extension](#marks-of-an-extension)). |
 | `paw.regions.add(0, 16, "Intro")` | Add a region of 16 beats from beat 0. |
 | `paw.regions.list()`, `paw.regions.find("Chorus 2/Verse A")` | All regions, or one by name, number or path. |
 | `paw.regions.set(id, { beat = 24, length = 8 })` | Change a region. |
@@ -232,3 +233,20 @@ change keeps its exact time when `:w` changes another cell of the line.
 | `paw.regions.parent(id)`, `paw.regions.children(id)`, `paw.regions.depth(id)` | The region around a region, the regions one level inside it, its level (1 at the top). |
 | `paw.regions.path(beat)` | The regions around a beat, the outermost first. |
 | `paw.regions.pathname(region)` | The names from the top: `Chorus 2/Verse A`. |
+
+### Spans
+
+An edit of time keeps the two marks of a span together. When bars go, as
+with `:3d!`, an end in those bars goes to the place of the cut. A span that has
+all its time in those bars goes. A subproject takes a span only
+when both ends are inside its time. When you remove one of the marks, the
+other one goes too.
+
+### Marks of an extension
+
+An extension can keep its data in marks, because the marks move with the bars
+of the song. The kind of such a mark has an `owner`. Your keys and commands for
+marks don't change it or stop at it. The ruler, the lists of marks and the MIDI
+files don't show it, but a WAV with `marks=true` has a cue point for it.
+`paw.marks.list({ kind = "score" })` gives the marks of the kind `score`, and
+`paw.marks.get(id)` gives one of them.

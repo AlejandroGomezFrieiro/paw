@@ -516,3 +516,63 @@ test("m Enter with no name typed makes no mark, and the list of marks finds name
   keys("<CR>")
   eq(paw.cursor.beat, 64, "and Enter goes there")
 end)
+
+test("the keys, the commands and the ruler of the user pass a mark that an extension keeps", function()
+  paw.marks.kinds:put("beacon", { sign = "¤", desc = "a beacon", owner = "lighthouse" })
+  T.after(function() paw.marks.kinds:remove("beacon") end)
+  for _, case in ipairs({
+    { 8, "ma", "a@8" },
+    { 8, "m<CR>Verse<CR>", "Verse@8" },
+    { 8, ":mark Hit kind=sync<CR>", "Hit@8" },
+    { 8, "<Space>rx", "" },
+    { 6, ":mark.move<CR>", "" },
+    { 0, ":delmarks! a-z<CR>", "" },
+  }) do
+    start()
+    local mark = paw.marks.add(8, { kind = "beacon", meta = { lighthouse = "lit" } })
+    api.undo_checkpoint()
+    paw.cursor.set_beat(case[1])
+    keys(case[2])
+    local own = {}
+    for _, m in ipairs(paw.marks.list()) do
+      own[#own + 1] = (m.letter or m.name) .. "@" .. m.beat
+    end
+    eq(table.concat(own, " "), case[3], "the marks of the user after " .. case[2])
+    eq(paw.marks.list({ kind = "beacon" }), { mark }, "the beacon after " .. case[2])
+  end
+  start()
+  paw.marks.add(8, { kind = "beacon" })
+  keys("]'")
+  eq(paw.cursor.beat .. " " .. T.last_message(), "0 no mark after the cursor", "]' does not stop at it")
+  eq(T.screen(100, 20):find("¤", 1, true), nil, "the ruler does not show it")
+end)
+
+test("the two marks of a span go with the bars that they stand in, and u gives them back", function()
+  local bass = start()
+  bass:add_clip({ start = 12, length = 20, name = "tail" })
+  local a, b = paw.marks.add_span(4, 12, { kind = "span", name = "Solo" })
+  eq({ a.pair, b.pair, b.kind }, { b.id, a.id, "span" }, "they name each other")
+  api.undo_checkpoint()
+  local function span()
+    local out = {}
+    for i, m in ipairs(paw.marks.list({ kind = "span" })) do
+      out[i] = m.beat
+    end
+    return table.concat(out, "-")
+  end
+  for _, case in ipairs({
+    { ":1d!", "0-8", "a bar before it goes" },
+    { ":2d!", "4-8", "the bar of its start goes" },
+    { ":3d!", "4-8", "the bar of its end goes" },
+    { ":5d!", "4-12", "a bar after it goes" },
+    { ":2,3d!", "", "all its bars go" },
+    { ":1co! 3", "4-16", "a bar comes into it" },
+    { ":2,3m! 5", "8-16", "it moves" },
+    { ":delmarks Solo", "", "its first mark is taken away" },
+  }) do
+    keys(case[1] .. "<CR>")
+    eq(span(), case[2], case[3])
+    keys("u")
+    eq(span(), "4-12", "after u")
+  end
+end)

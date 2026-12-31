@@ -12,6 +12,7 @@ local record Mark
   note: string
   kind: string
   seconds: number
+  pair: integer
   meta: types.Meta
   nest: integer
 end
@@ -33,10 +34,12 @@ local record ListOptions
   all: boolean
   kind: string
   nest: integer
+  owned: boolean
 end
 local record Kind
   sign: string
   desc: string
+  owner: string
 end
 local record M
   type Mark = Mark
@@ -60,6 +63,7 @@ local record M
   set: function(beat: number, fields?: Fields, nest?: integer): Mark
   add: function(beat: number, fields?: Fields, nest?: integer): Mark
   add_all: function(marks: {Placed}, nest?: integer): integer
+  add_span: function(from: number, to: number, fields?: Fields, last?: Fields, nest?: integer): Mark, Mark
   update: function(id: integer, fields: Fields, nest?: integer): Mark
   hold: function(id: integer, on: boolean, nest?: integer): Mark
   move: function(id: integer, beat: number, nest?: integer): Mark
