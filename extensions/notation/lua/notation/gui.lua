@@ -21,7 +21,10 @@ local api = paw.api
 local util = paw.util
 local model = require("notation.model")
 local engrave = require("notation.engrave")
+local later = require("notation.later")
+local letters = require("notation.letters")
 local page = require("notation.page")
+local texts = require("notation.texts")
 local view = require("notation")
 
 local c = paw.canvas.palette
@@ -66,7 +69,7 @@ local function alpha(colour, a) return colour .. string.format("%02x", floor(a *
 --- a window; in the page view, the largest whose page fits the width.
 local function space_for(ctx, layout)
   if view.space then return view.space end
-  if view.page then return page.space_for(ctx.width or 800, page.staff_size(layout)) end
+  if view.page then return page.space_for(layout, ctx.width or 800) end
   if not ctx.surface then return 12 end
   local want, best = (ctx.cell and ctx.cell.h or 27) / 3, engrave.STEPS[1]
   for _, s in ipairs(engrave.STEPS) do
@@ -97,41 +100,73 @@ local function style_for(ctx, layout)
     accent = c.select,
     whole_cells = ctx.surface and true or false,
     printed = view.page,
+    look = page.look_of(layout),
   }
   if view.page and paw.opt.notation_paper == "white" then
     o.ink, o.paper = "#000000", "#ffffff"
   end
-  local key =
-    table.concat({ o.space, cell.w, cell.h, o.ink, o.paper, tostring(o.whole_cells), tostring(o.printed) }, ":")
+  local key = table.concat(
+    { o.space, cell.w, cell.h, o.ink, o.paper, tostring(o.whole_cells), tostring(o.printed), o.look.stamp },
+    ":"
+  )
   styles[key] = styles[key] or engrave.style(o)
   gui.last_space = o.space
   return styles[key]
 end
 
+--- The bars of all staves that a turn may engrave at once. A score with
+--- more keeps its drawing until a new look is ready.
+gui.AT_ONCE = 200
+--- The job that engraves a new look between two keys (`notation.later`).
+local JOB = "notation.engrave"
+
 --- The systems of a layout for a style and width, kept until either
---- changes: wrapped, in the galley, or on pages.
+--- changes: wrapped, in the galley, or on pages. When only the look of a
+--- long score changed, the systems before stay until the new ones are ready.
 function view:engrave(layout, width, st, top)
-  local geo = view.page and page.geometry(st.sp, st.whole and st.cell, page.staff_size(layout))
+  local geo = view.page and page.geometry(layout, st.sp, st.whole and st.cell, page.staff_size(layout))
   -- The layout is compared as a table, not by its address in a string: once
   -- the layout is collected, a new one can have the same address.
-  local key = table.concat({ st.key, width, tostring(view.galley), view.spread, top or 0, geo and geo.key or "" }, ":")
-  if gui.eng and gui.eng_layout == layout and gui.eng_key == key then return gui.eng end
-  -- The staves' ink is kept across layouts while the style holds.
-  if gui.measures.style ~= st.key then gui.measures = { style = st.key, generation = 0 } end
-  gui.measures.generation = gui.measures.generation + 1
-  engrave.sweep(gui.measures)
-  local eng
-  if geo then
-    eng = page.systems(layout, st, geo, width, { cache = gui.measures, plan = page.plan(layout) })
-  else
-    eng = engrave.systems(
-      layout,
-      st,
-      { width = width, galley = view.galley, spread = view.spread, top = top or 0, cache = gui.measures }
-    )
+  local place =
+    table.concat({ st.base_key, width, tostring(view.galley), tostring(geo ~= nil), view.spread, top or 0 }, ":")
+  local key = table.concat({ place, st.key, geo and geo.key or "" }, ":")
+  local plan = geo and page.plan(layout)
+  local same = gui.eng and gui.eng_layout == layout
+  if same and gui.eng_key == key and gui.eng_plan == plan then return gui.eng end
+  -- While the pages of a new look are laid, the pages before are shown.
+  if same and plan and gui.eng_plan == plan and gui.eng_place == place then return gui.eng end
+  --- Engrave the systems and keep them.
+  local function make(pause)
+    -- The staves' ink is kept across layouts while the style draws it in one way.
+    if gui.measures.style ~= st.ink_key then gui.measures = { style = st.ink_key, generation = 0 } end
+    local cache = gui.measures
+    cache.generation = cache.generation + 1
+    engrave.sweep(cache)
+    local eng
+    if geo then
+      eng = page.systems(layout, st, geo, width, { cache = cache, plan = plan, pause = pause })
+    else
+      eng = engrave.systems(layout, st, {
+        width = width,
+        galley = view.galley,
+        spread = view.spread,
+        top = top or 0,
+        cache = cache,
+        pause = pause,
+      })
+    end
+    gui.eng, gui.eng_layout, gui.eng_key, gui.eng_plan, gui.eng_place = eng, layout, key, plan, place
   end
-  gui.eng, gui.eng_layout, gui.eng_key, gui.page = eng, layout, key, nil
-  return eng
+  if same and gui.eng_place == place and #layout.measures * #layout.staves > gui.AT_ONCE then
+    later.ask(JOB, key, function(pause)
+      make(pause)
+      api.ui_redraw()
+    end)
+    return gui.eng
+  end
+  later.stop(JOB)
+  make()
+  return gui.eng
 end
 
 --- Where a beat of the clip is on the page: the system and x, or nil.
@@ -158,7 +193,7 @@ local function system_ops(eng, sys, layout)
   local heads = {}
   local prefix, spans = engrave.system_ink(st, layout, sys, eng)
   for _, placed in ipairs(sys.measures) do
-    local mi = engrave.measure(gui.measures, st, layout, sys, placed)
+    local mi = engrave.measure(eng.cache, st, layout, sys, placed)
     placed.ops = mi.ops
     for _, h in ipairs(mi.heads) do
       -- A written note's ink is kept by its id; the note that plays it may
@@ -182,12 +217,21 @@ local function page_ink(g, eng, layout, area)
   local dy = area.top - gui.scroll
   if eng.pages then
     local clip = view:clip()
-    local title, composer = page.heading(clip and clip:get().name)
-    page.paper(out, eng, 0, dy, { shadow = true, title = title, composer = composer, part = layout.part_name })
+    local heading = texts.of(clip and clip:get().name, layout.part_name)
+    page.paper(out, eng, 0, dy, { shadow = true, heading = heading })
+    letters.tell(out)
   end
+  local fresh = {}
   for _, sys in ipairs(eng.systems) do
     if sys.y + sys.height + dy > area.top and sys.y + dy < area.bottom then
-      system_ops(eng, sys, layout)
+      if not sys.heads then
+        system_ops(eng, sys, layout)
+        for _, ops in ipairs({ sys.prefix, sys.spans }) do
+          for _, op in ipairs(ops) do
+            if op[1] == "t" then fresh[#fresh + 1] = op end
+          end
+        end
+      end
       local dx = view.galley and -gui.hscroll or 0
       for _, placed in ipairs(sys.measures) do
         local x = placed.x + dx
@@ -211,6 +255,7 @@ local function page_ink(g, eng, layout, area)
       end
     end
   end
+  letters.tell(fresh)
 end
 
 -- What moves over the page -----------------------------------------------------------------------
@@ -903,7 +948,7 @@ function view:paint(g, ctx)
       .. (view.raw_view() and "  ·  raw" or "")
       .. (view.galley and "  ·  galley" or "")
       .. (view.page and (view.parts and view.parts.check and "  ·  pages, to check" or "  ·  pages") or "")
-      .. (view.page and page.small_staff(layout) or "")
+      .. (view.page and "  ·  " .. page.size_text(layout) or "")
     local iy = h - INFO
     g:rect(0, iy, w, INFO, { fill = c.control })
     g:text(12, iy + 6, self:status_text(), { color = c.text_2, width = w - 260 })

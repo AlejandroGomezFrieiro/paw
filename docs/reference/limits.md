@@ -619,7 +619,12 @@ The limits page lists what paw does not do, and the known limits of what it does
     `:open` and `:import` do.
   - A score read from a file goes out again as the transcription of the
     clip.
-  - MusicXML carries no multi-measure rests or cues.
+  - MusicXML carries no multi-measure rests or cues, and of the style of a
+    score only the paper and the staff size, which paw writes and does not
+    read.
+  - The text of a printed page has Latin, Greek, Cyrillic and kana letters.
+    Kanji, hanzi, hangul, Arabic and emoji are empty boxes, and a message
+    names them. Kana have one weight and are not bold in a bold title.
   - LilyPond output writes chord symbols as text, not `ChordNames`.
 - The grammar for music in notation:
   - `!` does not run a snippet (snippets expand in the piano roll). It does
@@ -657,7 +662,6 @@ The limits page lists what paw does not do, and the known limits of what it does
     the lanes under the roll.
 - Engraved notation does not have:
   - Page breaks of your own (pages fill as systems come).
-  - The engraving options as a buffer to edit (staff size, spacing, font).
   - Articulations inside a slur.
   - Systems whose skylines interlock.
   - Skylines in the cell view of the terminal: there, marks keep fixed rows.
