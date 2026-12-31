@@ -624,7 +624,7 @@ The limits page lists what paw does not do, and the known limits of what it does
     read.
   - The text of a printed page has Latin, Greek, Cyrillic and kana letters.
     Kanji, hanzi, hangul, Arabic and emoji are empty boxes, and a message
-    names them.
+    names them. Kana have one weight and are not bold in a bold title.
   - LilyPond output writes chord symbols as text, not `ChordNames`.
 - The grammar for music in notation:
   - `!` does not run a snippet (snippets expand in the piano roll). It does

@@ -50,9 +50,14 @@ pictures or the window draws. A staff in cells looks the same with each of
 them. So the message of a change says what it did to the pages, as soon as they
 are laid: `the score: staff-size 6 mm · 1 page, 4 to 5 bars a line`. When a
 staff cannot be as high as you ask, the message says `does not fit` and the
-height that it has. From `auto`, or from a height that did not fit, a change
-starts from the height that the staff has. In a long score whose pages are not
-laid yet, the first change starts from 7 mm.
+height that it has.
+
+From `auto`, `+` and `-` start from the height that the
+staff has. From a height that did not fit, `-` starts there too, and `+` adds
+to the height that you asked for. In a long score whose pages are not laid yet,
+the first change of `auto` starts from 7 mm. The message of `u` gives the value
+after the undo: `undid Style: the score: staff-size 6.5 mm; now staff-size 6
+mm`.
 
 A line that paw can't read stops `:w`. The cursor goes to the line, the
 message says what the option takes, and nothing changes. When you delete the

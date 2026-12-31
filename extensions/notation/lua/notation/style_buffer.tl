@@ -179,11 +179,16 @@ local function differences(before: style.Values, after: style.Values): {string}
   return out
 end
 
---- What changed, in a line of the screen.
-local function told(target: Target, said: {string}): string
+--- The first changes of a list, and how many more there are.
+local function few(said: {string}): string
   local most = 4
   local first = table.concat(said, ", ", 1, math.min(most, #said))
-  return words_of(target) .. ": " .. first .. (#said > most and " and " .. #said - most .. " more" or "")
+  return first .. (#said > most and " and " .. #said - most .. " more" or "")
+end
+
+--- What changed, in a line of the screen.
+local function told(target: Target, said: {string}): string
+  return words_of(target) .. ": " .. few(said)
 end
 
 -- The result ------------------------------------------------------------------------
@@ -204,31 +209,34 @@ end
 
 local edit_count = api.project_get as function(string): integer
 
---- How many changes were made: a result is said for the last one only.
-local changes_made = 0
+--- The number of the last message.
+local function last_message(): integer
+  local messages = paw.ui.messages()
+  return #messages > 0 and messages[#messages].serial or 0
+end
 
 --- Say `text`, and with it what the change made of the printed pages, now
---- or when they are laid.
+--- or when they are laid. A result that comes late is said only when there
+--- was no other message and no edit after `text`.
 local function follow(target: Target, text: string)
-  changes_made = changes_made + 1
-  local mine, edits = changes_made, edit_count("edits")
-  local at_once = true
+  local edits = edit_count("edits")
+  local mine: integer
   local whole: string
   if M.pages then
     M.pages(
       target,
       function(pages: Pages)
-        if mine == changes_made and edits == edit_count("edits") then
-          whole = text .. " · " .. result_of(pages, style.values(target)["staff-size"])
-          if not at_once then
-            paw.notify(whole, "info", {ended = true})
-          end
+        local result = text .. " · " .. result_of(pages, style.values(target)["staff-size"])
+        if not mine then
+          whole = result
+        elseif mine == last_message() and edits == edit_count("edits") then
+          paw.notify(result, "info", {ended = true})
         end
       end
     )
   end
-  at_once = false
   paw.notify(whole or text)
+  mine = last_message()
 end
 
 --- Where a change of an option starts, when it is not from its value.
@@ -425,14 +433,20 @@ end
 
 local function through(redo: boolean): contracts.KeyFn
   return function(ctx?: contracts.KeyContext)
-    local before = api.undo_current()
+    local _, buf = tb.here()
+    if not buf then
+      return
+    end
+    local place = api.undo_current()
+    -- The part of the style can be gone before the undo, or after it.
+    local target = target_of(buf.state.args[1])
+    local before = target and style.values(target)
     tb.undo_through(redo, ctx and ctx.count)
-    if api.undo_current() ~= before then
-      local target = here()
-      if target then
-        local said = paw.ui.messages()
-        follow(target, said[#said].text)
-      end
+    target = target_of(buf.state.args[1])
+    local now = target and before and differences(before, style.values(target))
+    if now and (#now > 0 or api.undo_current() ~= place) then
+      local said = paw.ui.messages()
+      follow(target, said[#said].text .. (#now > 0 and "; now " .. few(now) or ""))
     end
   end
 end

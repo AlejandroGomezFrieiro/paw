@@ -151,6 +151,19 @@ test("score style: a change says what the pages are, and when the height of a st
   keys(":score.style staff-size&<CR>")
   T.settle()
   T.contains(select(2, said()), "staff " .. fits .. " mm", "`auto` says the height")
+  for _, press in ipairs({ ":score.style staff-size=6<CR>", ":score.style staff-size=9<CR>", "u" }) do
+    keys(press)
+    api.undo_checkpoint()
+  end
+  T.settle()
+  T.contains(T.last_message(), "; now staff-size 6 mm · does not fit: ", "the value after an undo")
+  keys("5-:score.style stave=5<CR>")
+  local newest = T.last_message()
+  T.contains(newest, "no option `stave`", "the newer message")
+  T.settle()
+  eq({ T.last_message(), T.message() }, { newest, newest }, "a late result does not cover a newer message")
+  keys(":score.style staff-size&<CR>")
+  T.settle()
   keys(":score.style staff-size=5<CR>")
   parts[1]:clips()[1]:add_note(T.note(64, 2, 1))
   paw.flush()
@@ -165,7 +178,7 @@ test(
     for i = 1, 30 do
       names[i] = "Part " .. i
     end
-    local parts, view = score(names)
+    local parts = score(names)
     parts[1]:add_clip({ start = 8, length = 72, notes = { T.note(60, 8, 1) } })
     paw.flush()
     local page = require("notation.page")
@@ -188,7 +201,6 @@ test(
       true,
       "the next press starts at the height on the page: " .. line()
     )
-    local _ = view
   end
 )
 
@@ -213,6 +225,11 @@ test("score style: a key on the style of a part that is gone says so, and a new 
   paw.flush()
   keys("+")
   T.contains(T.last_message(), "the part of this style is gone", "the message")
+  local gone = T.message_mark()
+  keys("u")
+  for _, m in ipairs(T.messages_since(gone)) do
+    eq(m.level, "info", "an undo that takes the part back does not warn: " .. m.text)
+  end
   score()
   keys(":staff.style<CR>/^staff-size<CR>+")
   local mark = T.message_mark()

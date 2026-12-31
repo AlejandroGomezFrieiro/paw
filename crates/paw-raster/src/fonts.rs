@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use paw_scene::paint::{MusicFont, TextFace};
 use serde_json::Value;
-use tiny_skia::{Path, PathBuilder, PathSegment};
+use tiny_skia::{Path, PathBuilder, PathSegment, Rect};
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
 /// The outlines of glyphs read so far, by font and glyph (`None`: no outline).
@@ -108,10 +108,14 @@ impl Font {
     }
 
     /// The glyph of a character and the font that has it. A character that
-    /// no font has gets the empty box of the sans font, and one with no
-    /// width (a joiner, a combining mark) gets nothing.
+    /// no font has gets [`NO_GLYPH`], as wide as a kana or as a letter, and
+    /// one with no width (a joiner, a combining mark) gets nothing.
     pub fn glyph(self, c: char) -> Option<(Font, GlyphId)> {
-        self.find(c).or_else(|| has_width(c).then_some((Font::Sans, GlyphId(0))))
+        self.find(c).or(match width(c) {
+            ..=0 => None,
+            1 => Some((Font::Sans, NO_GLYPH)),
+            _ => Some((Font::Kana, NO_GLYPH)),
+        })
     }
 
     /// The characters of a text that no font has, each one once: a drawing
@@ -119,7 +123,7 @@ impl Font {
     pub fn missing(self, text: &str) -> String {
         let mut out = String::new();
         for c in text.chars() {
-            if has_width(c) && self.find(c).is_none() && !out.contains(c) {
+            if width(c) > 0 && self.find(c).is_none() && !out.contains(c) {
                 out.push(c);
             }
         }
@@ -150,17 +154,20 @@ impl Font {
         if let Some(found) = cache.lock().expect("a thread panicked while it held the lock").get(&(self, glyph.0)) {
             return found.clone();
         }
+        let path = if glyph == NO_GLYPH { empty_box(self.advance(glyph)) } else { self.drawn(glyph) }.map(Arc::new);
+        cache.lock().expect("a thread panicked while it held the lock").insert((self, glyph.0), path.clone());
+        path
+    }
+
+    /// The outline of a glyph as the font has it.
+    fn drawn(self, glyph: GlyphId) -> Option<Path> {
         let face = self.face();
         let mut builder = Outline {
             path: PathBuilder::new(),
             scale: 1.0 / f32::from(face.units_per_em()),
         };
-        let path = face
-            .outline_glyph(glyph, &mut builder)
-            .and_then(|_| builder.path.finish())
-            .map(Arc::new);
-        cache.lock().expect("a thread panicked while it held the lock").insert((self, glyph.0), path.clone());
-        path
+        face.outline_glyph(glyph, &mut builder)?;
+        builder.path.finish()
     }
 
     /// How far a glyph moves the pen, in ems.
@@ -183,8 +190,31 @@ impl Font {
     }
 }
 
-fn has_width(c: char) -> bool {
-    paw_scene::cells::text_width(c.encode_utf8(&mut [0; 4])) > 0
+/// The glyph of a character that no font has. The fonts have a mark of their
+/// own there (Inter a black one with words), so [`empty_box`] is drawn.
+const NO_GLYPH: GlyphId = GlyphId(0);
+
+/// The columns of a character in a terminal: 0, 1 or 2.
+fn width(c: char) -> i32 {
+    paw_scene::cells::text_width(c.encode_utf8(&mut [0; 4]))
+}
+
+/// A box of thin lines on the baseline, as high as a capital, in a place that
+/// is `advance` wide, in ems.
+fn empty_box(advance: f32) -> Option<Path> {
+    const SIDE: f32 = 0.07;
+    const LINE: f32 = 0.035;
+    const HEIGHT: f32 = 0.72;
+    let (left, right) = (SIDE, advance - SIDE);
+    let mut path = PathBuilder::new();
+    path.push_rect(Rect::from_ltrb(left, -HEIGHT, right, 0.0)?);
+    // The hole goes the other way round, so that a fill leaves it open.
+    path.move_to(left + LINE, -HEIGHT + LINE);
+    path.line_to(left + LINE, -LINE);
+    path.line_to(right - LINE, -LINE);
+    path.line_to(right - LINE, -HEIGHT + LINE);
+    path.close();
+    path.finish()
 }
 
 struct Outline {
@@ -305,17 +335,32 @@ mod tests {
     }
 
     #[test]
-    fn a_character_comes_from_the_first_font_that_has_it_and_else_is_a_box() {
+    fn a_character_comes_from_the_first_font_that_has_it() {
         for (c, font) in [('A', Font::SerifBold), ('▸', Font::MonoBold), ('さ', Font::Kana), ('ー', Font::Kana)] {
             let (found, glyph) = Font::SerifBold.glyph(c).expect("a glyph");
             assert_eq!(found, font, "{c}");
             assert!(font.outline(glyph).is_some(), "{c} is drawn");
         }
-        let (font, glyph) = Font::Serif.glyph('桜').expect("a box");
-        assert_eq!((font, glyph), (Font::Sans, GlyphId(0)));
-        assert!(font.outline(glyph).is_some() && font.advance(glyph) > 0.2, "a box that is seen");
         assert!(Font::Serif.glyph('\u{200d}').is_none(), "a joiner has no box");
         assert_eq!(Font::Serif.missing("さくら 桜, 桜 한 é\u{301}"), "桜한");
+    }
+
+    #[test]
+    fn a_character_that_no_font_has_is_a_box_of_thin_lines_as_wide_as_the_character() {
+        use tiny_skia::{FillRule, Paint, Pixmap, Transform};
+        for (c, wide) in [('桜', 0.9..1.1), ('ب', 0.5..0.7)] {
+            let (font, glyph) = Font::SerifBold.glyph(c).expect("a box");
+            let advance = font.advance(glyph);
+            assert!(wide.contains(&advance), "{c} is {advance} wide");
+            let path = font.outline(glyph).expect("an outline");
+            for rule in [FillRule::Winding, FillRule::EvenOdd] {
+                let mut map = Pixmap::new(100, 100).unwrap();
+                map.fill_path(&path, &Paint::default(), rule, Transform::from_row(100.0, 0.0, 0.0, 100.0, 0.0, 100.0), None);
+                let inked: f32 = map.pixels().iter().map(|p| f32::from(p.alpha()) / 255.0).sum();
+                let part = inked / (path.bounds().width() * path.bounds().height() * 10_000.0);
+                assert!((0.05..0.25).contains(&part), "{c}: {part} of the box is ink, by {rule:?}");
+            }
+        }
     }
 
     #[test]
