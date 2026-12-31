@@ -14,8 +14,8 @@
 ---           set? }`: `value` the name, `set` a `Setting`, `to` for a span,
 ---           `to_staff` where it ends on another staff
 ---   song    a mark of the song (`paw.marks`), kept once for all parts, of the
----           kind `score.<name>` with `meta.notation = { value, second, frame,
----           length }`: `length` in beats for a span. The song moves its marks
+---           kind `score.<name>` with `meta.notation = { set, length }`:
+---           `length` in beats for a span. The song moves its marks
 ---           with its sections, so the end has no place of its own.
 ---
 --- A sign of a note that a rest can have too (`rest`) is there a mark of the
@@ -190,9 +190,18 @@ local record Lily
   values: {string}
 end
 
+--- The value of a sign that says how much of it is played.
+local enum By
+  "value"
+  "second"
+end
+
 --- What a sign plays.
 local record Plays
   way: Way
+  --- The value that says how much: of a pause how long it holds, of a tremolo how
+  --- many strokes.
+  by: By
   --- How long the note sounds, of its written length.
   gate: number
   --- The part of `gate` that comes first when a note has two such signs.
@@ -291,6 +300,8 @@ local record Event
   shown: {Shown}
   shown_art: {string: Kept}
   shown_late: {string: Kept}
+  --- The marks of the signs that it has on a rest, by the name of the sign.
+  rest_marks: {string: string}
 end
 
 --- What this module reads of a mark.
@@ -365,6 +376,13 @@ S.registry = (paw.registry as Registry).new(
     label = function(key: string, sign: Sign): string return key .. ": " .. sign.says end,
     changed = function(key: string, sign: Sign)
       index = nil
+      if sign and not sign.serial then
+        serial = serial + 1
+        sign.serial = serial
+      end
+      if sign then
+        sign.name = key
+      end
       local plays = sign and sign.plays
       local sudden = plays and (plays.after ~= nil or plays.add ~= nil or plays.moment ~= nil)
       S.levels[key] = plays and plays.level
@@ -376,8 +394,6 @@ S.registry = (paw.registry as Registry).new(
 
 --- Add a row to the table, or put one in the place of another.
 function S.put(name: string, sign: Sign)
-  serial = serial + 1
-  sign.name, sign.serial = name, sign.serial or serial
   S.registry:put(name, sign)
 end
 
@@ -408,12 +424,7 @@ end
 
 local function build(): Index
   local out: Index = {list = {}, word = {}, mark = {}, element = {}, ladder = {}, kept = {}, elements = {}}
-  for name, sign in pairs(S.registry:entries()) do
-    if not sign.serial then
-      serial = serial + 1
-      sign.serial = serial
-    end
-    sign.name = name
+  for _, sign in pairs(S.registry:entries()) do
     out.list[#out.list + 1] = sign
   end
   table.sort(out.list, by_serial)
@@ -810,7 +821,8 @@ function S.shown(ev: Event): {Shown}
   local out: {Shown} = {}
   for name, kept in pairs(ev.art or {}) do
     local sign = S.get(name)
-    if kept and not (sign and sign.page.late) then
+    local on_rest = ev.rest_marks and ev.rest_marks[name]
+    if kept and (on_rest or not (sign and sign.page.late)) then
       add(out, name, kept)
     end
   end
@@ -839,18 +851,18 @@ function S.late(ev: Event): {string: Kept}
 end
 
 --- How much of its written length a note with these signs sounds, or nil when
---- none of them says.
+--- none of them says. Of two that have the same rank, the shorter one says it.
 function S.gate(art: {string: Kept}): number
-  local gate: number = nil
-  local first = math.huge
+  local gate, first = math.huge, math.huge
   for name, kept in pairs(art or {}) do
     local sign = kept and S.get(name)
     local plays = sign and sign.plays
-    if plays and plays.gate and plays.first < first then
+    local nearer = plays and plays.gate and (plays.first < first or plays.first == first and plays.gate < gate)
+    if nearer then
       gate, first = plays.gate, plays.first
     end
   end
-  return gate
+  return gate < math.huge and gate or nil
 end
 
 --- Whether an event of the score has a sign, with a value when one is given.
@@ -979,7 +991,8 @@ end
 
 --- What a mark of the song (`paw.marks`) keeps of a sign: its values, and how many
 --- beats it lasts when it is a span.
-local record SongSetting is values.Setting
+local record SongSetting
+  set: values.Setting
   length: number
 end
 
@@ -995,12 +1008,10 @@ end
 
 local SONG = "score."
 
---- The fields of the mark of the song for a sign, for `paw.marks.set`. A span has
+--- The fields of the mark of the song for a sign, for `paw.marks.add`. A span has
 --- its `length` in beats.
 function S.song_mark(shown: Shown, length?: number): SongMark
-  local set = setting(shown.sign, shown as values.Setting) or {}
-  local kept: SongSetting =
-    {value = set.value, second = set.second, frame = set.frame, away = set.away, length = length}
+  local kept: SongSetting = {set = S.setting(shown), length = length}
   return {kind = SONG .. shown.sign.name, meta = {notation = kept}}
 end
 
@@ -1012,7 +1023,7 @@ function S.of_song(mark: SongMark): Shown, number
   end
   local name = mark.kind:sub(#SONG + 1)
   local kept = mark.meta and mark.meta.notation or {}
-  return S.with(S.get(name) or S.unknown(name), kept), kept.length
+  return S.with(S.get(name) or S.unknown(name), kept.set), kept.length
 end
 
 --- A line of a layout, in beats.

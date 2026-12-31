@@ -63,7 +63,8 @@ local function kept(score)
   local function beat(ref) return ref and string.format("%g", midi.at_of(score, frame, ref) / D.Q) or "" end
   D.each(score, function(ev, _, _, _, at)
     for _, shown in ipairs(ev.kind == "chord" and signs.of(ev) or {}) do
-      local second = shown.second and shown.sign.name:find("trill") and " " .. shown.second or ""
+      local set = signs.setting(shown) or {}
+      local second = set.second and shown.second or ""
       out[#out + 1] = string.format("%g %s %s", at / D.Q, shown.sign.name, shown.value or "") .. second
     end
   end)
@@ -164,7 +165,11 @@ test("signs: each row is typed, drawn in cells, undone, and read again from its 
       for _, form in ipairs({ files.lily(shown, stop) }) do
         if form ~= "" then
           forms[#forms + 1] = form
-          eq(source:find(form:gsub("%s+$", ""), 1, true) ~= nil, true, what .. "`" .. form .. "` in LilyPond\n" .. source)
+          eq(
+            source:find(form:gsub("%s+$", ""), 1, true) ~= nil,
+            true,
+            what .. "`" .. form .. "` in LilyPond\n" .. source
+          )
         end
       end
     end
@@ -206,6 +211,21 @@ for _, case in ipairs({
   { { "qa\\aup<CR>wq", "2@a" }, "0 up_bow ; 1 up_bow ; 2 up_bow " },
   { { "\\aup<CR>", "\\aoff<CR>" }, "", nil, "0 up_bow " },
   { { "\\aup<CR>", "]alx" }, "0 up_bow ", nil, "0 up_bow " },
+  { { "\\atr flat<CR>" }, "0 trill flat", "tr flat on 1 chord", "" },
+  { { "\\atr<CR>", "]a}", "}" }, "0 trill natural", "trill, accidental natural", "0 trill flat" },
+  { { "\\atr b<CR>", "]a{" }, "0 trill ", "trill", "0 trill flat" },
+  { { "\\atr b<CR>", "]a+" }, "0 mordent ", nil, "0 trill flat" },
+  { { "\\afermata 2<CR>", "]a}" }, "0 fermata 2.25", "a pause, held, times as long 2.25", "0 fermata 2" },
+  { { "\\afermata<CR>", "]a}", "." }, "0 fermata 2.25", nil, "0 fermata 2" },
+  { { "\\afermata<CR>", "]a:notation.sign-move 2<CR>" }, "0 fermata ", "a pause, held, times as long 1.75: +2" },
+  { { "\\ppizz<CR>" }, "0 technique pizz. ", "pizz." },
+  { { "vlg(", "0", "vl:notation.cresc<CR>", "0", "\\Loff<CR>" }, "", nil },
+  {
+    { "v3l\\L8vb<CR>", "0", "2l", "vl\\L8va<CR>" },
+    "0 line ottava_bassa 2; 2 line ottava 4",
+    nil,
+    "0 line ottava_bassa 4",
+  },
 }) do
   test("signs: " .. table.concat(case[1], " ") .. " on eight chords", function()
     local view, clip = song()
@@ -295,6 +315,9 @@ test("signs: a name that belongs to another popover says where it goes", functio
   for _, case in ipairs({
     { "a8va", "`8va` goes with \\L, :notation.line" },
     { "Lup", "`up` goes with \\a, :notation.sign" },
+    { "astacato", "`stacato` is no sign: the nearest is staccato" },
+    { "atr up", "tr takes flat, natural, sharp" },
+    { "afermata 99", "fermata takes 1 to 8" },
     { "azzz", "`zzz` is no sign for this place: <Tab> lists them" },
   }) do
     keys("<localleader>" .. case[1])

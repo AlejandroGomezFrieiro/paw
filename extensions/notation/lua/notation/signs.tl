@@ -307,7 +307,7 @@ signs.rows(
       cell = {sign = "∧∧", ascii = "AA"},
       xml = {parent = "notations", element = "fermata", text = "double-angled"},
       lily = {after = "\\veryshortfermata"},
-      plays = {way = "tempo", gate = 1, first = 4},
+      plays = {way = "tempo", by = "second", gate = 1, first = 4},
     },
     {
       name = "fermata_short",
@@ -323,7 +323,7 @@ signs.rows(
       cell = {sign = "∧", ascii = "A"},
       xml = {parent = "notations", element = "fermata", text = "angled"},
       lily = {after = "\\shortfermata"},
-      plays = {way = "tempo", gate = 1, first = 4},
+      plays = {way = "tempo", by = "second", gate = 1, first = 4},
     },
     {
       name = "fermata",
@@ -339,7 +339,7 @@ signs.rows(
       cell = {sign = "⌒", ascii = "U"},
       xml = {parent = "notations", element = "fermata", text = "", any = true},
       lily = {after = "\\fermata"},
-      plays = {way = "tempo", gate = 1, first = 4},
+      plays = {way = "tempo", by = "second", gate = 1, first = 4},
     },
     {
       name = "fermata_long",
@@ -355,7 +355,7 @@ signs.rows(
       cell = {sign = "⊓", ascii = "M"},
       xml = {parent = "notations", element = "fermata", text = "square"},
       lily = {after = "\\longfermata"},
-      plays = {way = "tempo", gate = 1, first = 4},
+      plays = {way = "tempo", by = "second", gate = 1, first = 4},
     },
     {
       name = "fermata_very_long",
@@ -371,7 +371,7 @@ signs.rows(
       cell = {sign = "⊓⊓", ascii = "MM"},
       xml = {parent = "notations", element = "fermata", text = "double-square"},
       lily = {after = "\\verylongfermata"},
-      plays = {way = "tempo", gate = 1, first = 4},
+      plays = {way = "tempo", by = "second", gate = 1, first = 4},
     },
     {
       name = "breath",

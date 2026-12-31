@@ -1006,6 +1006,17 @@ local function with_decisions(own, d)
   for _, k in ipairs(DECIDED) do
     out[k] = d[k]
   end
+  out.orn = nil
+  return out
+end
+
+--- The beats of the notes that keep an ornament under the key of an older paw
+--- (`orn`), which no score reads. It goes when notation writes the note.
+function M.old_ornaments(notes)
+  local out = {}
+  for _, n in ipairs(notes) do
+    if own_of(n).orn then out[#out + 1] = n.start end
+  end
   return out
 end
 
@@ -1354,6 +1365,7 @@ function M.legacy_notes(c, notes)
       if math.abs(w.len / Q - n.length) > EPS then
         own.len, own.sounding = w.len / Q, n.length
       end
+      own.orn = w.ev.orn
       meta.notation = own
       out[i] = util.merge(n, { meta = meta, lyric = d.lyric or n.lyric })
     else

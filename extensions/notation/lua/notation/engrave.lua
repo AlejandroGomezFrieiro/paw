@@ -143,7 +143,8 @@ function Ink:keep(ev, sign, drawn)
   end
   local id = ev.late_of or ev.source and ev.source.id
   if id and sign and #pieces > 0 then
-    self.signs[#self.signs + 1] = { event = id, name = sign.name, box = { skyline.bounds(pieces) } }
+    local mark = ev.rest_marks and ev.rest_marks[sign.name]
+    self.signs[#self.signs + 1] = { event = id, mark = mark, name = sign.name, box = { skyline.bounds(pieces) } }
   end
 end
 
@@ -809,9 +810,10 @@ end
 local function room(st, ev, col, sung)
   local s = st.sp
   if ev.kind == "rest" then
-    if ev.whole then return 0, 0 end
+    local _, after = sign_page.room(st, ev)
+    if ev.whole then return 0, after end
     local rw = gwidth(st, REST_GLYPH[ev.base] or "rest16th")
-    return rw / 2, rw / 2 + (ev.dots > 0 and 0.3 * s + gwidth(st, "augmentationDot") or 0)
+    return rw / 2, rw / 2 + after + (ev.dots > 0 and 0.3 * s + gwidth(st, "augmentationDot") or 0)
   end
   local hw = gwidth(st, sign_page.head(ev) or HEAD_GLYPH(ev.base))
   local dir = ev.stem or 1
@@ -1150,6 +1152,24 @@ local function staff_ink(st, m, p, staff)
     b.line = beam_line(st, b.events, function(ev) return stem_x(ev, b.dir) + st.stem / 2 end, Y, b.dir)
   end
 
+  --- Draw what stands left and right of a chord or a rest and in the gap after it.
+  --- Returns the room that it takes on the left.
+  local function signs_beside(ev, left, right, low, high)
+    local drawn, stop = #out.shape, ev.start + ev.length
+    local at = {
+      left = left,
+      right = right,
+      next = xt(stop) - (stop < m.start + m.length - EPS and head_w / 2 or 0),
+      low = low,
+      high = high,
+      top = Y(8),
+    }
+    return sign_page.beside(out, st, ev, at, colour, function(sign)
+      out:keep(ev, sign, drawn)
+      drawn = #out.shape
+    end)
+  end
+
   for _, ev in ipairs(evs) do
     local ex = xt(ev.start)
     -- A cue (another part's notes, to come in by) is drawn small.
@@ -1183,6 +1203,7 @@ local function staff_ink(st, m, p, staff)
       if ev.dots > 0 and not ev.whole then
         out:glyph(st, round(rx + rw / 2 + 0.3 * s), round(Y(5 + sh)), "augmentationDot", colour, k)
       end
+      signs_beside(ev, rx - rw / 2, rx + rw / 2 + dots_width(st, ev), Y(4), Y(4))
     else
       local dir = ev.stem or 1
       local own_head = sign_page.head(ev)
@@ -1273,28 +1294,8 @@ local function staff_ink(st, m, p, staff)
         left = left - sign_page.roll(out, st, ev, left, Y(low), Y(high), colour)
         out:keep(ev, signs.arpeggio(ev.arpeggio), drawn)
       end
-      do
-        local drawn = #out.shape
-        left = left
-          - sign_page.beside(
-            out,
-            st,
-            ev,
-            {
-              left = left + 0.4 * s,
-              right = hx + hw + ((any_shift and dir > 0) and side or 0) + dots_width(st, ev),
-              next = xt(ev.start + ev.length) - (ev.start + ev.length < m.start + m.length - EPS and head_w / 2 or 0),
-              low = Y(low),
-              high = Y(high),
-              top = Y(8),
-            },
-            colour,
-            function(sign)
-              out:keep(ev, sign, drawn)
-              drawn = #out.shape
-            end
-          )
-      end
+      local right = hx + hw + ((any_shift and dir > 0) and side or 0) + dots_width(st, ev)
+      left = left - signs_beside(ev, left + 0.4 * s, right, Y(low), Y(high))
       if ev.grace then
         local scale = look.grace_size
         local gw = head_w * scale
@@ -2170,10 +2171,11 @@ local function place_slur(st, layout, sys, sl, where)
     if at then return placed.x + at.x, at.y + d * 0.6 * s end
     local hw = gwidth(st, HEAD_GLYPH(ev.base))
     local cx = round(placed.x + model.x_of(placed.p, ev.start) - hw / 2) + hw / 2 + shift_of(placed.p, ev)
-    -- From a grace note it goes to the head, beside a stem that goes down.
+    -- From a grace note it goes to the head, left of a stem that goes down.
     if sl.grace then
-      local beside = (ev.stem or 0) < 0 and 0.15 * s or 0
-      return cx - beside, staff_y(st, ev.notes[1].pos) + d * 0.75 * s
+      local y = staff_y(st, ev.notes[1].pos)
+      if (ev.stem or 0) < 0 then return cx - hw / 2 - 0.2 * s, y + d * 0.45 * s end
+      return cx, y + d * 0.75 * s
     end
     local top, bottom = sky:over(cx - hw / 2, cx + hw / 2, true)
     return cx, d < 0 and top - 0.35 * s or bottom + 0.35 * s
@@ -2189,9 +2191,12 @@ local function place_slur(st, layout, sys, sl, where)
   elseif not x1 then
     x1, y1 = sys.width - 0.3 * s, y0
   end
-  if x1 - x0 < s then return end
-  local bow
-  y0, y1, bow = fit_slur(st, sky, x0, y0, x1, y1, d)
+  if x1 - x0 < (sl.grace and 0.5 or 1) * s then return end
+  local clear0, clear1, bow = fit_slur(st, sky, x0, y0, x1, y1, d)
+  -- A leap up from a grace note goes through its stem to the head.
+  if not (sl.grace and y0 - y1 > 2.5 * s) then
+    y0, y1 = clear0, clear1
+  end
   local out = ink()
   arc(out, x0, y0, x1, y1, bow, d, st.slur_end, st.slur_mid, st.ink, 1 / 3)
   sky:shape(out.shape)

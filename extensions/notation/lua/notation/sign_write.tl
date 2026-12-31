@@ -379,7 +379,7 @@ local function clear_lines(sc: Score, staff: integer, from: number, to: number):
     local s, e = midi.at_of(sc, frame, mk.from), mk.to and midi.at_of(sc, frame, mk.to)
     local sign = signs.of_mark(mk as signs.Mark)
     local mine = sign and sign.form == "span" and (mk.staff == nil or (D.staff_index(sc, mk.staff) or 1) == staff)
-    local here = mine and s and e and s < b and e > a
+    local here = mine and s and e and (s < b or s <= a) and e > a
     if not here then
       kept[#kept + 1] = mk
     end

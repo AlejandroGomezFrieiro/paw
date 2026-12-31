@@ -327,7 +327,8 @@ local function decorate_rests(layout, rests)
     end
     if found then
       local name = rest.shown.sign.name
-      local art = found.rest_marks and found.art or own_art(layout, found)
+      if not found.rest_marks then own_art(layout, found) end
+      local art = util.merge(found.art or {}, {})
       art[name] = signs.setting(rest.shown) or true
       found.art = art
       found.rest_marks = found.rest_marks or {}
