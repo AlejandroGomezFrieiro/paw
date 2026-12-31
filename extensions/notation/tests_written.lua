@@ -678,11 +678,23 @@ test("written: on a grid that swings, a command counts its lines, and the page h
     paw.ui.focus("pianoroll")
   end
   keys("ggVG=")
+  local last = clip:notes()[7]
+  clip:set_note(7, { start = 3.05, meta = paw.written.plays(last, 3.05, last.length) })
+  keys("ggVGgzr")
+  local starts = {}
+  for i, n in ipairs(clip:notes()) do
+    starts[i] = string.format("%.3g", n.start)
+  end
+  eq(
+    table.concat(starts, " "),
+    "0.05 0.66 1 1.66 2 2.66 3",
+    "the late note is as late at its new line, and the others are on theirs"
+  )
   local second = clip:notes()[2]
   clip:set_note(2, { start = 0.61, meta = paw.written.plays(second, 0.61, second.length) })
   roll:set(second.pitch, 0.66)
   keys("dl")
-  eq(pages(view), "e B4 er e G4 e F4 e E4 e D4 e C4 er | R", "a cell has the note that plays a little before its line")
+  eq(pages(view), "e C4 er e E4 e F4 e G4 e A4 e B4 er | R", "a cell has the note that plays a little before its line")
 end)
 
 test(
@@ -1033,6 +1045,17 @@ test("written: a late note that filled a rest has the sign of the rest, and goes
   eq({ written(view), signs_of(view) }, { "q C4 q D4 hr | R", "" }, "the note goes with its sign")
   keys("P")
   eq({ written(view), signs_of(view) }, { page, sign }, "and comes back with it")
+end)
+
+test("written: a played note that gets a staccato is written where the page had it, however it plays", function()
+  local view, clip = song("")
+  clip:set_notes({ T.note(60, 0, 1), T.note(62, 1.05, 1), T.note(64, 2, 1) })
+  paw.flush()
+  view:set(nil, 1)
+  keys("g'")
+  local own = clip:notes()[2].meta.notation
+  eq({ own.at, own.from, own.len }, { 1, 1.05, 1 })
+  eq({ api.clip_unsettled(clip.id), written(view) }, { false, "q C4 q D4' q E4 qr | R" })
 end)
 
 test("written: a staff with no clip and a staff of two players keep the written places of their notes", function()

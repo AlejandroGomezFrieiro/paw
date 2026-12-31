@@ -239,9 +239,9 @@ end
 --- notes as they play, and with the notes as they are written. A note is
 --- written where its written one went, and plays as its played one. When that
 --- is an eighth of a beat farther from the page than two times what the notes
---- were (a short note turned round), it plays as late there as before. With `origin`, the beat of the song where
---- the clip starts, the notes that are played on the lines of a grid that
---- swings go to its lines again.
+--- were (a short note turned round), it plays as late there as before. With
+--- `origin`, the beat of the song where the clip starts, the notes that are
+--- played on the lines of a grid that swings go to its lines again.
 function M.moved(before: {types.Note}, change: M.Change, origin?: number): {types.Note}
   local was = by_id(before)
   local page: {types.Note} = {}
