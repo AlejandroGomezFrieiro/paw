@@ -80,7 +80,9 @@ local function landing(self, staff)
   local si = util.clamp(staff or 1, 1, #layout.staves)
   local m = self:measure_at(self.beat, layout)
   local clef = m and m.clefs and m.clefs[si] or layout.staves[si]
-  if view.parts and not S.condensed_unit() then clef = P.concert_clef(P.transposition(self:clip():get().part), clef) end
+  if view.parts and not S.condensed_unit() then
+    clef = P.concert_clef(P.transposition(self:clip():get().part), clef, layout.staves[si])
+  end
   local middle = model.CLEF_BOTTOM[clef] + 4
   local best
   for _, ev in ipairs(m and m.staves[si] or {}) do

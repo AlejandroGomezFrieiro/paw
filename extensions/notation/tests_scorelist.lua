@@ -17,6 +17,15 @@ local function type_list(names)
   T.keys(":w<CR>")
 end
 
+--- "Violini / Viole" as a list of names.
+local function names_in(text)
+  local out = {}
+  for name in (text .. " / "):gmatch("(.-) / ") do
+    out[#out + 1] = name
+  end
+  return out
+end
+
 local function said() return (T.screen(200, 40):match("[^\n]*$"):gsub("%s+$", "")) end
 
 --- The lines of the list as it is on the screen.
@@ -161,20 +170,146 @@ test("a name reads in five languages, by its short form, with its key and its nu
   end
 end)
 
-test("a name that two instruments have is the one of its neighbours", function()
+test("a name of several instruments is the one that the names beside it say, and the line names the others", function()
   local _, P = start()
+  local VOICE, STRING, GUITAR = "bass", "bass8 in C octave", "bass8"
   for _, case in ipairs({
-    { { "Violons I", "Violons II", "Altos", "Violoncelles", "Contrebasses" }, "treble treble alto bass bass8" },
-    { { "Sopranos", "Altos", "Ténors", "Basses" }, "treble treble treble8 bass" },
-    { { "Violini", "Viole", "Violoncelli", "Bassi" }, "treble alto bass bass8" },
-    { { "Soprani", "Contralti", "Tenori", "Bassi" }, "treble treble treble8 bass" },
+    { "Violons / Altos / Violoncelles / Contrebasses", 2, "alto" },
+    { "Sopranos / Altos / Ténors / Basses", 2, "treble" },
+    { "Sopranos / Altos / Ténors / Basses", 4, VOICE },
+    { "Soprani / Contralti / Tenori / Bassi / Violini", 4, VOICE },
+    { "Violini / Viole / Violoncelli / Bassi", 4, STRING },
+    { "Violini / Viole / Bässe", 3, STRING },
+    { "Bass / Klavier", 1, VOICE },
+    { "Basso / Pianoforte", 1, VOICE },
+    { "Filippo (basso) / Pianoforte", 1, VOICE },
+    { "Filippo (basso) / Violini / Violoncelli", 1, VOICE },
+    { "Violini / Filippo (basso)", 2, VOICE },
+    { "Vocals / Bass / Drums", 2, GUITAR },
+    { "Guitar / Bass", 2, GUITAR },
+    { "Piano / Bass / Drums", 2, GUITAR },
+    { "Flûte / Alto / Harpe", 2, "alto" },
+    { "Bass", 1, STRING },
   }) do
     T.start()
-    type_list(case[1])
-    eq(table.concat(P.score_layout().staves, " "), case[2], table.concat(case[1], ", "))
-    local bass = P.transposition(paw.parts()[#case[1]].id)
-    eq(bass ~= nil, case[1][1]:find("^Viol") ~= nil, case[1][#case[1]] .. " sounds an octave lower")
+    local names = names_in(case[1])
+    T.keys(":score.staves<CR>i" .. table.concat(names, "<CR>") .. "<Esc>")
+    local line = T.screen(120, 30):match("[^\n]*+ " .. names[case[2]]:gsub("%p", "%%%0") .. "  [^\n]*")
+    T.ok(line:find("(or `", 1, true), case[1] .. ": the line says what else the name can mean: " .. line)
+    T.keys(":w<CR>")
+    local layout = P.score_layout()
+    local unit = layout.units[case[2]]
+    local written = P.transposition(unit.parts[1])
+    eq(layout.staves[unit.first] .. (written and " in " .. written.name or ""), case[3], case[1] .. " " .. case[2])
   end
+end)
+
+test("a line that is as it was keeps its instrument, whatever the lines beside it become", function()
+  for _, case in ipairs({
+    { { "Violini", "Altos", "Celli" }, "ggccSopranos<Esc>", "Altos alto" },
+    { { "Tenore", "Basso" }, "ggdd", "Basso bass" },
+    { { "Violini", "Bassi" }, "ggccTenori<Esc>", "Bassi bass8 in C octave" },
+    { { "Guitar", "Bass" }, "ggccSoprano<Esc>", "Bass bass8" },
+    { { "Tenore", "Basso" }, "ggddpccViolini<Esc>", "Basso bass" },
+    { { "Tenore", "Basso" }, "ggddG$a buffo<Esc>", "Basso buffo bass" },
+  }) do
+    local _, P = start()
+    type_list(case[1])
+    T.keys(case[2])
+    T.ok(not T.screen(120, 30):find("(or `", 1, true), case[3] .. ": a line of a part has no choice")
+    T.keys(":w<CR>y")
+    local staves = "\n" .. score_text(P):gsub("[%[%]]", "") .. "\n"
+    T.ok(staves:find("\n" .. case[3] .. "\n", 1, true), case[3] .. " after " .. case[2] .. ":" .. staves)
+  end
+end)
+
+--- What a book of orchestration says of each instrument: the clef, and the
+--- MIDI note that a written C4 sounds.
+local SOUNDS = {
+  { "Piccolo", "treble", 72 },
+  { "Flute", "treble", 60 },
+  { "Alto Flute", "treble", 55 },
+  { "Oboe", "treble", 60 },
+  { "English Horn", "treble", 53 },
+  { "Clarinet in Bb", "treble", 58 },
+  { "Clarinet in A", "treble", 57 },
+  { "Clarinet in Eb", "treble", 63 },
+  { "E-flat Clarinet", "treble", 63 },
+  { "Bass Clarinet in Bb", "treble", 46 },
+  { "Bassoon", "bass", 60 },
+  { "Contrabassoon", "bass8", 48 },
+  { "Soprano Saxophone", "treble", 58 },
+  { "Alto Saxophone", "treble", 51 },
+  { "Tenor Saxophone", "treble", 46 },
+  { "Baritone Saxophone", "treble", 39 },
+  { "Bass Sax", "treble", 34 },
+  { "Horn in F", "treble", 53 },
+  { "Horn in C", "treble", 48 },
+  { "Horn in D", "treble", 50 },
+  { "Horn in Eb", "treble", 51 },
+  { "Horn in Bb", "treble", 58 },
+  { "Corno in Sib basso", "treble", 46 },
+  { "Trumpet in Bb", "treble", 58 },
+  { "Trumpet in C", "treble", 60 },
+  { "Trumpet in D", "treble", 62 },
+  { "Piccolo Trumpet in A", "treble", 69 },
+  { "Alto Trombone", "alto", 60 },
+  { "Trombone", "bass", 60 },
+  { "Tuba in Bb", "bass", 60 },
+  { "Timpani in C e G", "bass", 60 },
+  { "Basso continuo", "bass", 60 },
+  { "Synth pad", "treble", 60 },
+  { "Violini I divisi", "treble", 60 },
+  { "Viola", "alto", 60 },
+  { "Cello", "bass", 60 },
+  { "Double Bass", "bass8", 48 },
+  { "Glockenspiel", "treble", 84 },
+  { "Xylophone", "treble", 72 },
+  { "Celesta", "treble", 72 },
+}
+
+test("each instrument has the clef and the sounding pitch that it has in a printed score", function()
+  local _, P = start()
+  for _, case in ipairs(SOUNDS) do
+    T.start()
+    type_list({ case[1] })
+    local layout = P.score_layout()
+    T.ok(layout, case[1] .. ": " .. said())
+    local written = P.transposition(layout.units[1].parts[1])
+    eq({ layout.staves[1], 60 - (written and written.semis or 0) }, { case[2], case[3] }, case[1])
+  end
+end)
+
+test("two staves of a score never have the same short name", function()
+  local _, P = start()
+  for _, case in ipairs({
+    { "Corno 1 in Fa / Corno 2 in Fa", "Cor. 1 / Cor. 2" },
+    { "Flauto 1 e 2 / Oboe 1, 2 / Flauto 3", "Fl. 1.2 / Ob. 1.2 / Fl. 3" },
+    { "Violini primi / Violini secondi / Violas div. a 3", "Vl. I / Vl. II / Vla." },
+    { "Clarinetto in La / Clarinetto in Sib", "Cl. in A / Cl. in Bb" },
+    { "Martha (alto) / Marta (alto) / Marina (soprano)", "Marth. / Marta / Mari." },
+    { "Flute / Flute / Flute", "Fl. / Fl. 2 / Fl. 3" },
+    { "Viola / Violas", "Vla. 1 / Vla. 2" },
+  }) do
+    T.start()
+    type_list(names_in(case[1]))
+    local short = {}
+    for i, e in ipairs(P.instruments()) do
+      short[i] = e.short
+    end
+    eq(table.concat(short, " / "), case[2], case[1])
+  end
+end)
+
+test("`K` on a staff of the score tells of its own part, with or without a clip", function()
+  start()
+  type_list({ "Violini", "Viole" })
+  T.keys("gg<CR>")
+  T.keys("<C-j>")
+  T.keys("K")
+  T.ok(T.hover_text():find("^Part  Viole\n.*no clip yet"), "the blank staff: " .. T.hover_text())
+  T.keys("<Esc>ic<Esc>K")
+  T.ok(T.hover_text():find("Part  Viole\n", 1, true), "its first note: " .. T.hover_text())
 end)
 
 test("a part that is alone with a name of two instruments is written by its notes", function()
@@ -251,6 +386,21 @@ test("a staff with music is deleted only after a yes", function()
   eq(parts(), "Violini", "yes deletes it")
   T.keys("u")
   eq(parts(), "Violini | Viole=1", "and u brings it back")
+end)
+
+test("a staff with no clip is deleted at once, but not with a sound that the user chose", function()
+  start()
+  type_list({ "Violini", "Arpa", "Timpani", "Viole" })
+  part_named("Viole"):add_device("gain")
+  part_named("Violini"):devices()[1]:set("sustain", 0.3)
+  paw.flush()
+  api.undo_checkpoint()
+  T.keys("ggj2dd:w<CR>")
+  eq(parts(), "Violini | Viole", "the harp and the timpani as they were made")
+  T.keys("dd:w<CR>")
+  T.ok(T.screen(80, 24):find("Viole: its devices", 1, true), "two devices: " .. T.screen(80, 24))
+  T.keys("nggdd:w<CR>")
+  T.ok(T.screen(80, 24):find("Violini: its devices", 1, true), "a synth that was changed: " .. T.screen(80, 24))
 end)
 
 test("a name that the table does not know makes nothing, and the message has the nearest names", function()
@@ -355,6 +505,33 @@ test("`:s1,s2 staff.condense` puts these two staves on one, and no other pair", 
   T.ok(said():find("Oboe 2 and Viola cannot share a staff", 1, true), "other clefs: " .. said())
 end)
 
+test("the low part of a pair shares the staff at its sounding pitch, and goes back an octave alone", function()
+  local _, P = start()
+  type_list({ "Fagotto", "Controfagotto", "Violoncelli", "Contrabbassi" })
+  T.keys(":score<CR>")
+  local alone = score_text(P)
+  T.keys(":s1,s2 staff.condense<CR>")
+  T.keys(":s2,s3 staff.condense<CR>")
+  T.ok(said():find("^Violoncelli and Contrabbassi"), "what the second says: " .. said())
+  local layout = P.score_layout()
+  eq({ #layout.units, table.concat(layout.staves, " ") }, { 2, "bass bass" }, "two staves")
+  T.keys(":s1 staff.condense off<CR>")
+  eq(#P.score_layout().units, 3, "the strings stay together")
+  T.keys(":s3 staff.condense off<CR>")
+  eq(score_text(P), alone, "a staff each again")
+end)
+
+test("a change of clef keeps the octave of the staff", function()
+  local _, P = start()
+  type_list({ "Contrabbassi" })
+  T.keys("<CR>ic<Esc>:3<CR><localleader>Ctreble<CR>:5<CR><localleader>Cbass<CR>")
+  local clefs = {}
+  for _, m in ipairs(P.score_layout().measures) do
+    clefs[#clefs + 1] = m.clef_change and m.number .. " " .. m.clef_change[1] or nil
+  end
+  eq(clefs, { "3 treble8", "5 bass8" }, "the clefs that change")
+end)
+
 test("a list that the user keeps makes the staves of the next project, as the file was changed by hand", function()
   local _, P = start()
   type_list({ "Violin", "Piano" })
@@ -366,6 +543,44 @@ test("a list that the user keeps makes the staves of the next project, as the fi
   T.keys(":new!<CR>")
   T.keys(":score.staves my two<CR>:w<CR>")
   eq(score_text(P), "Viola 1.2 alto\nPiano treble+bass", "a line with # is a comment")
+end)
+
+test("a line that cannot be a staff makes nothing and says what to type", function()
+  start()
+  for _, case in ipairs({
+    { "Flauto 1 + 2 + 3", "a staff takes two players" },
+    { "Coro (SATB)", "a line for each of Soprano, Alto, Tenor and Bass" },
+    { "Wagner tuba", "`Wagner tuba (tuba)` for a name of your own" },
+    { "Violini molto divisi", "`Violini molto divisi (violini)` for a name of your own" },
+    { "Erhu", "`Erhu (violin)` for a name of your own" },
+  }) do
+    T.keys("<Esc>:new!<CR>")
+    type_list({ "Viola", case[1] })
+    T.ok(said():find(case[2], 1, true), case[1] .. ": " .. said())
+    eq(parts(), "", case[1] .. " makes no part")
+  end
+end)
+
+test("a new name in the list takes the place of the one that `:staff.name` gave", function()
+  local _, P = start()
+  type_list({ "Violini" })
+  T.keys("gg<CR>:staff.name Primi | I<CR>")
+  eq({ P.instruments()[1].name, P.instruments()[1].short }, { "Primi", "I" }, "the name that was given")
+  T.keys(":score.staves<CR>ccViole<Esc>:w<CR>")
+  eq({ P.instruments()[1].name, P.instruments()[1].short }, { "Viole", "Vle." }, "the name of the list")
+end)
+
+test("a part of a file with no transposition is written as it sounds, whatever its name says", function()
+  local _, P = start()
+  type_list({ "Clarinetto in Sib", "Corno in Fa" })
+  T.keys("gg<CR>ic<Esc>:score.staves<CR>G<CR>ic<Esc>")
+  local path = T.scratch .. "/plain.musicxml"
+  T.keys(":export " .. path .. "<CR>")
+  local text, count = T.read_file(path):gsub("%s*<transpose>.-</transpose>", "", 1)
+  eq(count, 1, "the clarinet of the file has no transposition now")
+  T.write_file(path, text)
+  T.keys(":open! " .. path .. "<CR>")
+  eq(score_text(P), "Clarinetto in Sib treble\nCorno in Fa treble in F", "the parts of the file")
 end)
 
 test("every list of paw reads, by its name in small letters", function()

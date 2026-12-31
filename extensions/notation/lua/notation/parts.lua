@@ -560,28 +560,27 @@ local function scores(list, written, for_file)
 end
 P.scores = scores
 
---- The clef of a staff at concert pitch. A part that sounds an octave lower
---- than its bass clef says, as a double bass, keeps its places on the staff
---- and gets an 8 below the clef.
-function P.concert_clef(transpose, clef)
+--- The clef of a part at concert pitch, on a staff whose first clef is
+--- `first`: a low part that sounds an octave below its notes has the 8 of
+--- that octave under the clef, after a change of clef too.
+function P.concert_clef(transpose, clef, first)
   local octave = transpose and transpose.steps == 7 and transpose.semis == 12
-  return octave and clef == "bass" and "bass8" or clef
+  local eighth = octave and (first or clef) == "bass" and (clef == "bass" or clef == "treble")
+  return eighth and clef .. "8" or clef
 end
 
 local function at_concert(p, transpose)
-  local function each(clefs)
-    local out = {}
-    for id, clef in pairs(clefs) do
-      out[id] = P.concert_clef(transpose, clef)
-    end
-    return out
-  end
-  if P.concert_clef(transpose, "bass") == "bass" then return end
+  local first = {}
   for i, staff in ipairs(p.score.staves) do
+    first[staff.id] = staff.clef
     p.score.staves[i] = util.merge(staff, { clef = P.concert_clef(transpose, staff.clef) })
   end
   for _, m in ipairs(p.score.measures) do
-    m.clef = m.clef and each(m.clef)
+    local clefs = m.clef and {}
+    for id, clef in pairs(m.clef or {}) do
+      clefs[id] = P.concert_clef(transpose, clef, first[id])
+    end
+    m.clef = clefs
   end
 end
 

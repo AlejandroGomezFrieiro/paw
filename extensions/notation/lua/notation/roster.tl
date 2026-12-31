@@ -236,15 +236,21 @@ function M.order(): {integer | {integer}}
 end
 
 --- Put a part on the staff of another, or with `apart` on its own again.
+--- The other pairs of the score stay.
 function M.pair(first: integer, second: integer, apart: boolean)
   local out: {integer | {integer}} = {}
   for _, item in ipairs(M.order()) do
     local ids: {integer} = item is integer and {item} or item as {integer}
-    for _, id in ipairs(ids) do
-      if id == first and not apart then
-        out[#out + 1] = {first, second}
-      else
-        out[#out + 1] = id
+    local split = ids[1] == first or ids[1] == second or ids[2] == first or ids[2] == second
+    if not split then
+      out[#out + 1] = item
+    else
+      for _, id in ipairs(ids) do
+        if apart or id ~= first and id ~= second then
+          out[#out + 1] = id
+        elseif id == first then
+          out[#out + 1] = {first, second}
+        end
       end
     end
   end
